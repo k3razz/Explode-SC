@@ -1,0 +1,43 @@
+name: Cleanup old artifacts
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Delete all artifacts except the newest one"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  cleanup:
+    if: ${{ inputs.confirm == true }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Keep newest artifact and delete the rest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          artifact_ids="$(gh api --paginate --slurp "repos/${REPOSITORY}/actions/artifacts?per_page=100" \
+            | jq -r '[.[].artifacts[]] | sort_by(.created_at) | reverse | .[1:][].id')"
+
+          if [[ -z "${artifact_ids}" ]]; then
+            echo "No old artifacts to delete."
+            exit 0
+          fi
+
+          while IFS= read -r artifact_id; do
+            [[ -z "${artifact_id}" ]] && continue
+            echo "Deleting artifact ${artifact_id}"
+            gh api --method DELETE "repos/${REPOSITORY}/actions/artifacts/${artifact_id}"
+          done <<< "${artifact_ids}"
+
+          echo "Cleanup complete. The newest artifact was preserved."
