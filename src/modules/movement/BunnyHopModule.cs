@@ -100,6 +100,7 @@ public static class BunnyhopModule
         }
         catch (Exception e)
         {
+            RestoreNativeValues();
             Plugin.LogSource?.LogDebug($"[Bunnyhop] Native mode unavailable: {e.Message}");
             return false;
         }
