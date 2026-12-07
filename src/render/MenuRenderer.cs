@@ -764,7 +764,7 @@ public static class MenuRenderer
 
         Space(12f);
         Text(new Rect(_ix + 8f, _y, _iw - 16f, 44f),
-             "Status switches only. Changing them displays an Enabled/Disabled notification; game weapon parameters are not modified.",
+             "Status-only switches.\\nGame weapon parameters are not modified.",
              _sLeft, ColTextDim);
         _y += 48f;
     }
