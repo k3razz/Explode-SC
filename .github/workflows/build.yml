@@ -1,6 +1,8 @@
 name: Build
 
 on:
+  push:
+    branches: [ dev1 ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
