@@ -256,16 +256,16 @@ public partial class EspBehaviour : MonoBehaviour
                 }
             }
 
-            // Bunnyhop
-            if (BunnyhopModule.Enabled)
+            // Bunnyhop is updated even while disabled so native values can be restored.
+            var pm = FindPlayerManager();
+            if (pm != null)
             {
-                var pm = FindPlayerManager();
-                if (pm != null)
-                {
-                    var localPlayer = ReadLocalPlayerFromPm(pm);
-                    if (localPlayer != null)
-                        BunnyhopModule.Update(localPlayer);
-                }
+                var localPlayer = ReadLocalPlayerFromPm(pm);
+                BunnyhopModule.Update(localPlayer);
+            }
+            else
+            {
+                BunnyhopModule.Update(null);
             }
         }
         catch (Exception e) { LogThrottled("aim_ex", $"[ESP] LateUpdate EX: {e.Message}", true); }
