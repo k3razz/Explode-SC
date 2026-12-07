@@ -99,6 +99,11 @@ public partial class EspBehaviour : MonoBehaviour
 
             BunnyhopModule.Enabled = Plugin.CfgBunnyhopEnabled.Value;
             BunnyhopModule.Multiplier = Plugin.CfgBunnyhopMultiplier.Value;
+            
+            WeaponCheats.Initialize(
+                Plugin.CfgWeaponNoSpread.Value,
+                Plugin.CfgWeaponInfiniteAmmo.Value,
+                Plugin.CfgWeaponMaxPenetration.Value);
 
             if (!KeybindState.IntroPlayed)
             {
@@ -391,6 +396,7 @@ public partial class EspBehaviour : MonoBehaviour
                 Watermark.DrawText();
                 BindListRenderer.Draw();
                 BombStatusRenderer.Draw();
+                WeaponCheats.DrawNotification(_whiteTex);
             }
 
             if (isMouse)
