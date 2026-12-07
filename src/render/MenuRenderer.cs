@@ -20,7 +20,7 @@ public static class MenuRenderer
     private const float Pad = 10f;
     private const float SidebarDividerX = 104f;
     private const float ContentX = 118f;
-    private const int SectionCount = 3;
+    private const int SectionCount = 4;
 
     private const string HeaderTitle = "<color=#FF8C1A>E</color>xplode";
 
@@ -401,6 +401,8 @@ public static class MenuRenderer
         tabY += 36f;
         if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "Legit", 1)) SetSection(1);
         tabY += 36f;
+        if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "Movement", 3)) SetSection(3);
+        tabY += 36f;
         tabY += 8f;
         Text(new Rect(tabX + 8f, tabY, TabWidth, 18f), "Overlay", _sLeft, ColTextDim);
         tabY += 22f;
@@ -551,6 +553,7 @@ public static class MenuRenderer
             case 0: DrawEspBlock(); break;
             case 1: DrawAimBlock(); break;
             case 2: DrawHudBlock(); break;
+            case 3: DrawBunnyhopBlock(); break;
         }
 
         _contentH[section] = _y - top + 8f;
@@ -711,6 +714,30 @@ public static class MenuRenderer
                 KeybindState.Capturing = false;
             }
         }
+    }
+
+    private static void DrawBunnyhopBlock()
+    {
+        BlockTitle("BUNNYHOP");
+        ToggleRow("Enabled", ref BunnyhopModule.Enabled);
+        if (Plugin.CfgBunnyhopEnabled != null)
+            Plugin.CfgBunnyhopEnabled.Value = BunnyhopModule.Enabled;
+
+        Space(6f);
+        float multiplier = Mathf.Clamp(BunnyhopModule.Multiplier, 2f, 5f);
+        int selected = Mathf.Clamp(Mathf.RoundToInt(multiplier) - 2, 0, 3);
+        Dropdown("Boost", new[] { "2x", "3x", "4x", "5x" }, selected, (i) =>
+        {
+            BunnyhopModule.Multiplier = i + 2f;
+            if (Plugin.CfgBunnyhopMultiplier != null)
+                Plugin.CfgBunnyhopMultiplier.Value = BunnyhopModule.Multiplier;
+        });
+
+        Space(8f);
+        Text(new Rect(_ix + 8f, _y, _iw - 16f, 42f),
+             "Uses the game's native bunnyhop speed accumulation. The selected multiplier scales the speed step and maximum bonus.",
+             _sLeft, ColTextDim);
+        _y += 46f;
     }
 
     private static void DrawHudBlock()
