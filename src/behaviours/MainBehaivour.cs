@@ -428,6 +428,4 @@ public partial class EspBehaviour : MonoBehaviour
         }
         catch (Exception e) { Plugin.LogSource?.LogError($"[ESP] Watchdog EX: {e}"); }
     }
-
-    [HideFromIl2Cpp]
 }
