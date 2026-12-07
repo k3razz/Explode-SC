@@ -63,19 +63,22 @@ public static class BunnyhopModule
             Component controller = null;
             try { controller = localPlayer.GetComponent("MovementController"); } catch { }
             if (controller == null || controller.Pointer == IntPtr.Zero)
+            {
+                RestoreNativeValues();
                 return false;
+            }
 
             IntPtr controllerPtr = controller.Pointer;
             if (controllerPtr != _movementController)
-            {
                 RestoreNativeValues();
-                _movementController = controllerPtr;
-            }
 
             IntPtr bbc = Marshal.ReadIntPtr(controllerPtr, MovementControllerBbc);
             IntPtr parameters = Marshal.ReadIntPtr(controllerPtr, MovementControllerTranslationParameters);
             if (bbc == IntPtr.Zero || parameters == IntPtr.Zero)
+            {
+                RestoreNativeValues();
                 return false;
+            }
 
             if (parameters != _parameters || bbc != _bbc)
             {
@@ -88,6 +91,7 @@ public static class BunnyhopModule
                 _nativeValuesSaved = true;
             }
 
+            _movementController = controllerPtr;
             float multiplier = Mathf.Clamp(Multiplier, 2f, 5f);
             Marshal.WriteByte(_bbc, BbcBhopEnabled, 1);
             WriteFloat(_parameters, ParametersBhopSpeedStep, _originalSpeedStep * multiplier);
