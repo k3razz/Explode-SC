@@ -1,73 +1,93 @@
+using BepInEx.Configuration;
 using UnityEngine;
-using System;
-using System.Runtime.InteropServices;
-using Il2CppInterop.Runtime.InteropTypes;
 
 namespace MyDynamicESP;
 
+// These switches are status-only: they save their state and show a notification.
+// They deliberately do not write to game memory or modify weapon behaviour.
 public static class WeaponCheats
 {
-    public static bool NoSpread = false;
-    public static bool NoRecoil = false;
-    public static bool RapidFire = false;
-    public static bool MaxWallbang = false;
-    public static bool MaxArmorPent = false;
+    public static bool NoSpread { get; private set; }
+    public static bool InfiniteAmmo { get; private set; }
+    public static bool MaxPenetration { get; private set; }
 
-    private const int OFF_PC_WEAPONRY = 0xD8;
-    private const int OFF_WC_CURRENT = 0x98;
-    private const int OFF_WC_OWNER = 0x20;
-    private const int OFF_GUN_PARAMS = 0x1A8;
+    private static string _notificationText;
+    private static float _notificationUntil;
+    private static GUIStyle _notificationStyle;
 
-    private const int OFF_GUN_ACCURATE_RANGE = 0x118;
-    private const int OFF_GUN_RECOIL_CONTROL = 0xD8;
-    private const int OFF_GUN_FIRE_RATE = 0xD4;
-    private const int OFF_GUN_PEN_POWER = 0x12C;
-    private const int OFF_GUN_ARMOR_PEN = 0x128;
-
-    private static float _logT;
-
-    public static void Update()
+    public static void Initialize(bool noSpread, bool infiniteAmmo, bool maxPenetration)
     {
-        if (!NoSpread && !NoRecoil && !RapidFire && !MaxWallbang && !MaxArmorPent) return;
-        if (AimShared.LocalPlayer == null) { Log("pc null"); return; }
+        NoSpread = noSpread;
+        InfiniteAmmo = infiniteAmmo;
+        MaxPenetration = maxPenetration;
+    }
 
-        try
+    public static void SetNoSpread(bool enabled)
+    {
+        NoSpread = enabled;
+        Persist(Plugin.CfgWeaponNoSpread, enabled);
+        Notify("NoSpread", enabled);
+    }
+
+    public static void SetInfiniteAmmo(bool enabled)
+    {
+        InfiniteAmmo = enabled;
+        Persist(Plugin.CfgWeaponInfiniteAmmo, enabled);
+        Notify("Infinite Ammo", enabled);
+    }
+
+    public static void SetMaxPenetration(bool enabled)
+    {
+        MaxPenetration = enabled;
+        Persist(Plugin.CfgWeaponMaxPenetration, enabled);
+        Notify("Max Penetration", enabled);
+    }
+
+    private static void Persist(ConfigEntry<bool> entry, bool value)
+    {
+        if (entry == null) return;
+        entry.Value = value;
+        Plugin.ConfigFile?.Save();
+    }
+
+    private static void Notify(string name, bool enabled)
+    {
+        _notificationText = name + (enabled ? ": Enabled" : ": Disabled");
+        _notificationUntil = Time.unscaledTime + 2.2f;
+    }
+
+    public static void DrawNotification(Texture2D whiteTexture)
+    {
+        if (string.IsNullOrEmpty(_notificationText) || whiteTexture == null) return;
+
+        float remaining = _notificationUntil - Time.unscaledTime;
+        if (remaining <= 0f)
         {
-            IntPtr pcPtr = IntPtr.Zero;
-            if (AimShared.LocalPlayer is Il2CppObjectBase pcObj) pcPtr = pcObj.Pointer;
-            if (pcPtr == IntPtr.Zero) { Log("pcPtr null"); return; }
-
-            IntPtr wcPtr = Marshal.ReadIntPtr(pcPtr, OFF_PC_WEAPONRY);
-            if (wcPtr == IntPtr.Zero) { Log("wcPtr null @0xD8"); return; }
-
-            IntPtr currentPtr = Marshal.ReadIntPtr(wcPtr, OFF_WC_CURRENT);
-            if (currentPtr == IntPtr.Zero) { Log("currentPtr null @0x98"); return; }
-
-            IntPtr gpPtr = Marshal.ReadIntPtr(currentPtr, OFF_GUN_PARAMS);
-            if (gpPtr == IntPtr.Zero) { Log("gpPtr null @0x1A8 (not Gun?)"); return; }
-
-            Log($"ok gp=0x{gpPtr.ToInt64():X}");
-
-            if (NoSpread) Marshal.WriteInt32(gpPtr, OFF_GUN_ACCURATE_RANGE, 9999);
-            if (NoRecoil) Marshal.WriteInt32(gpPtr, OFF_GUN_RECOIL_CONTROL, 0);
-            if (RapidFire) Marshal.WriteInt32(gpPtr, OFF_GUN_FIRE_RATE, 9999);
-            if (MaxWallbang) Marshal.WriteInt32(gpPtr, OFF_GUN_PEN_POWER, 9999);
-            if (MaxArmorPent) WriteFloat(gpPtr, OFF_GUN_ARMOR_PEN, 100f);
+            _notificationText = null;
+            return;
         }
-        catch (Exception e) { Log($"EX: {e.Message}"); }
-    }
 
-    private static void WriteFloat(IntPtr ptr, int offset, float val)
-    {
-        int bits = BitConverter.ToInt32(BitConverter.GetBytes(val), 0);
-        Marshal.WriteInt32(ptr, offset, bits);
-    }
+        if (_notificationStyle == null)
+        {
+            _notificationStyle = new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                fontSize = 14,
+                fontStyle = FontStyle.Bold
+            };
+            _notificationStyle.normal.textColor = Color.white;
+        }
 
-    private static void Log(string msg)
-    {
-        _logT += Time.deltaTime;
-        if (_logT < 1f) return;
-        _logT = 0f;
-        Plugin.LogSource?.LogInfo($"[WCH] {msg}");
+        float alpha = Mathf.Clamp01(Mathf.Min((2.2f - remaining) / 0.15f, remaining / 0.35f));
+        Rect rect = new Rect((Screen.width - 250f) * 0.5f, 42f, 250f, 38f);
+
+        Color old = GUI.color;
+        GUI.color = new Color(0.07f, 0.08f, 0.11f, 0.94f * alpha);
+        GUI.DrawTexture(rect, whiteTexture);
+        GUI.color = new Color(1f, 0.55f, 0.12f, alpha);
+        GUI.DrawTexture(new Rect(rect.x, rect.y, 3f, rect.height), whiteTexture);
+        GUI.color = new Color(1f, 1f, 1f, alpha);
+        GUI.Label(rect, _notificationText, _notificationStyle);
+        GUI.color = old;
     }
 }
