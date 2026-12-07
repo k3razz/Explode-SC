@@ -55,6 +55,11 @@ public class Plugin : BasePlugin
     // Movement
     public static ConfigEntry<bool> CfgBunnyhopEnabled;
     public static ConfigEntry<float> CfgBunnyhopMultiplier;
+    
+    // Weapon status toggles
+    public static ConfigEntry<bool> CfgWeaponNoSpread;
+    public static ConfigEntry<bool> CfgWeaponInfiniteAmmo;
+    public static ConfigEntry<bool> CfgWeaponMaxPenetration;
 
     public override void Load()
     {
@@ -106,6 +111,10 @@ public class Plugin : BasePlugin
 
             CfgBunnyhopEnabled = ConfigFile.Bind("Movement", "Bunnyhop", false);
             CfgBunnyhopMultiplier = ConfigFile.Bind("Movement", "BunnyhopMultiplier", 2f, "Native bhop boost multiplier (2x-5x).");
+            
+            CfgWeaponNoSpread = ConfigFile.Bind("Weapon", "NoSpread", false);
+            CfgWeaponInfiniteAmmo = ConfigFile.Bind("Weapon", "InfiniteAmmo", false);
+            CfgWeaponMaxPenetration = ConfigFile.Bind("Weapon", "MaxPenetration", false);
 
             TeamFilter.ShowTr = CfgShowTr.Value;
             TeamFilter.ShowCt = CfgShowCt.Value;
