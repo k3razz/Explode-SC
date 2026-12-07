@@ -14,6 +14,11 @@ public static class Watermark
     private static readonly Color TextColor = new Color32(0xE8, 0xE8, 0xEA, 255);
     private static readonly Color Muted = new Color32(0xA0, 0xA1, 0xA8, 255);
 
+    public static bool ShowFps = true;
+    public static bool ShowTime = false;
+    public static bool ShowDate = false;
+    public static bool ShowSession = false;
+
     private static GUIStyle _style;
     private static float _fps = 60f;
     private static string _display = "explode  •  beta  •  60 FPS";
@@ -23,7 +28,7 @@ public static class Watermark
     private static void EnsureStyle()
     {
         if (_style != null) return;
-        _style = new GUIStyle(GUI.skin.label)
+        _style = new GUIStyle()
         {
             alignment = TextAnchor.MiddleLeft,
             fontSize = 12,
@@ -42,8 +47,16 @@ public static class Watermark
         if (Time.unscaledDeltaTime > 0f)
             _fps = Mathf.Lerp(_fps, 1f / Time.unscaledDeltaTime, 0.35f);
 
-        int fps = Mathf.RoundToInt(_fps);
-        _display = $"explode  •  beta  •  {fps} FPS";
+        var parts = new System.Collections.Generic.List<string> { "explode", "beta" };
+        if (ShowFps) parts.Add($"{Mathf.RoundToInt(_fps)} FPS");
+        if (ShowTime) parts.Add(DateTime.Now.ToString("HH:mm:ss"));
+        if (ShowDate) parts.Add(DateTime.Now.ToString("dd.MM.yyyy"));
+        if (ShowSession)
+        {
+            var elapsed = TimeSpan.FromSeconds(Mathf.Max(0f, Time.realtimeSinceStartup));
+            parts.Add($"Session {elapsed:hh\\:mm\\:ss}");
+        }
+        _display = string.Join("  •  ", parts);
         _width = _style.CalcSize(new GUIContent(_display)).x + HorizontalPadding * 2f;
     }
 
@@ -75,14 +88,9 @@ public static class Watermark
         EnsureStyle();
 
         GUI.color = Muted;
-        GUI.Label(new Rect(rect.x + HorizontalPadding + 4f, rect.y, rect.width - HorizontalPadding * 2f, rect.height),
-            "explode  •  beta  •  ", _style);
-
-        float prefixWidth = _style.CalcSize(new GUIContent("explode  •  beta  •  ")).x;
         GUI.color = TextColor;
-        GUI.Label(new Rect(rect.x + HorizontalPadding + 4f + prefixWidth, rect.y,
-            rect.width - HorizontalPadding * 2f - prefixWidth, rect.height),
-            _display.Substring("explode  •  beta  •  ".Length), _style);
+        GUI.Label(new Rect(rect.x + HorizontalPadding + 4f, rect.y,
+            rect.width - HorizontalPadding * 2f, rect.height), _display, _style);
         GUI.color = Color.white;
     }
 
