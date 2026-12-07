@@ -105,7 +105,7 @@ public class Plugin : BasePlugin
             CfgMediaY = ConfigFile.Bind("Media", "Y", -1f);
 
             CfgBunnyhopEnabled = ConfigFile.Bind("Movement", "Bunnyhop", false);
-            CfgBunnyhopMultiplier = ConfigFile.Bind("Movement", "BunnyhopMultiplier", 1.5f);
+            CfgBunnyhopMultiplier = ConfigFile.Bind("Movement", "BunnyhopMultiplier", 2f, "Native bhop boost multiplier (2x-5x).");
 
             TeamFilter.ShowTr = CfgShowTr.Value;
             TeamFilter.ShowCt = CfgShowCt.Value;
