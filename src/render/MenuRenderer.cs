@@ -20,7 +20,7 @@ public static class MenuRenderer
     private const float Pad = 10f;
     private const float SidebarDividerX = 104f;
     private const float ContentX = 118f;
-    private const int SectionCount = 4;
+    private const int SectionCount = 5;
 
     private const string HeaderTitle = "<color=#FF8C1A>E</color>xplode";
 
@@ -403,6 +403,8 @@ public static class MenuRenderer
         tabY += 36f;
         if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "Movement", 3)) SetSection(3);
         tabY += 36f;
+        if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "Weapon", 4)) SetSection(4);
+        tabY += 36f;
         tabY += 8f;
         Text(new Rect(tabX + 8f, tabY, TabWidth, 18f), "Overlay", _sLeft, ColTextDim);
         tabY += 22f;
@@ -554,6 +556,7 @@ public static class MenuRenderer
             case 1: DrawAimBlock(); break;
             case 2: DrawHudBlock(); break;
             case 3: DrawBunnyhopBlock(); break;
+            case 4: DrawWeaponBlock(); break;
         }
 
         _contentH[section] = _y - top + 8f;
@@ -738,6 +741,32 @@ public static class MenuRenderer
              "Uses the game's native bunnyhop speed accumulation. The selected multiplier scales the speed step and maximum bonus.",
              _sLeft, ColTextDim);
         _y += 46f;
+    }
+
+    private static void DrawWeaponBlock()
+    {
+        BlockTitle("WEAPON");
+
+        bool noSpread = WeaponCheats.NoSpread;
+        ToggleRow("NoSpread", ref noSpread);
+        if (noSpread != WeaponCheats.NoSpread)
+            WeaponCheats.SetNoSpread(noSpread);
+
+        bool infiniteAmmo = WeaponCheats.InfiniteAmmo;
+        ToggleRow("Infinite Ammo", ref infiniteAmmo);
+        if (infiniteAmmo != WeaponCheats.InfiniteAmmo)
+            WeaponCheats.SetInfiniteAmmo(infiniteAmmo);
+
+        bool maxPenetration = WeaponCheats.MaxPenetration;
+        ToggleRow("Max Penetration", ref maxPenetration);
+        if (maxPenetration != WeaponCheats.MaxPenetration)
+            WeaponCheats.SetMaxPenetration(maxPenetration);
+
+        Space(12f);
+        Text(new Rect(_ix + 8f, _y, _iw - 16f, 44f),
+             "Status switches only. Changing them displays an Enabled/Disabled notification; game weapon parameters are not modified.",
+             _sLeft, ColTextDim);
+        _y += 48f;
     }
 
     private static void DrawHudBlock()
