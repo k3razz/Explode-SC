@@ -54,7 +54,7 @@ public static class AimbotModule
         Vector3 camPos = cam.transform.position;
         Vector3 camForward = cam.transform.forward;
 
-        _currentTarget = FindBestTarget(camPos, camForward, tracked, localTeam);
+        _currentTarget = FindBestTarget(cam, tracked, localTeam);
 
         if (_currentTarget == null || _currentTarget.Transform == null) return;
 
@@ -151,30 +151,37 @@ public static class AimbotModule
         catch { return null; }
     }
 
-    private static Tracked FindBestTarget(Vector3 camPos, Vector3 camForward,
+    private static Tracked FindBestTarget(Camera cam,
                                            Dictionary<int, Tracked> tracked, int localTeam)
     {
         Tracked best = null;
-        float bestAngle = Fov;
+        float bestDistanceSq = float.MaxValue;
+        Vector2 screenCenter = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
+        float fovRadius = Mathf.Max(0f, Fov) * (Screen.height / 180f);
+        float fovRadiusSq = fovRadius * fovRadius;
 
         foreach (var t in tracked.Values)
         {
-            if (t.Transform == null) continue;
+            if (t == null || t.Transform == null) continue;
             try { if (!t.Transform.gameObject.activeInHierarchy) continue; } catch { }
 
             if (!AimOnTeammates && localTeam > 0 && t.Team > 0 && t.Team == localTeam) continue;
 
-            Vector3 center = GetAimPoint(t);
-            Vector3 dir = center - camPos;
-            if (dir.sqrMagnitude < 0.01f) continue;
+            Vector3 bonePoint = GetAimPoint(t);
+            Vector3 screenPoint = cam.WorldToScreenPoint(bonePoint);
+            if (screenPoint.z <= 0f) continue;
 
-            float angle = Vector3.Angle(camForward, dir);
-            if (angle < bestAngle)
-            {
-                bestAngle = angle;
-                best = t;
-            }
+            Vector2 delta = new Vector2(screenPoint.x - screenCenter.x,
+                                        screenPoint.y - screenCenter.y);
+            float distanceSq = delta.sqrMagnitude;
+
+            // FOV uses the same screen-space radius as the visible circle.
+            if (distanceSq > fovRadiusSq || distanceSq >= bestDistanceSq) continue;
+
+            bestDistanceSq = distanceSq;
+            best = t;
         }
+
         return best;
     }
 
