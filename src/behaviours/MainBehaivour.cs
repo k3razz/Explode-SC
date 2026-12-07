@@ -28,7 +28,7 @@ public class EspBehaviour : MonoBehaviour
     private static Il2CppSystem.Type _playerManagerType;
     private int _localTeam = -1;
     private float _teamCheckTimer;
-    private const float TeamCheckInterval = 10.0f;
+    private const float TeamCheckInterval = 0.25f;
     private string _lastMapName = "";
 
     private Component _cachedPm;
@@ -598,6 +598,7 @@ public class EspBehaviour : MonoBehaviour
             {
                 Plugin.LogSource?.LogInfo($"[ESP] Local team: {_localTeam} -> {newTeam}");
                 _localTeam = newTeam;
+                _scanTimer = ScanInterval;
             }
         }
         catch (Exception e) { LogThrottled("localt_ex", $"[ESP] LocalTeam EX: {e.Message}", true); }
