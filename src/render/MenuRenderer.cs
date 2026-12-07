@@ -39,7 +39,6 @@ public static class MenuRenderer
     private static readonly Color ColLine = new Color(0.72f, 0.72f, 0.76f, 0.10f);
     private static readonly Color ColButtonHover = new Color32(0x36, 0x37, 0x3E, 255);
 
-    private static readonly string[] BoneNames = { "Neck", "Head", "Chest" };
     private static readonly string[] ModeNames = { "Hold", "Toggle" };
 
     private static Texture2D _white, _circle, _ring;
@@ -61,6 +60,7 @@ public static class MenuRenderer
     private static int _introFs;
     private static float _introWE, _introWR;
 
+    private static bool _bonePickerOpen = true;
     private static int _openDropdown = -1;
     private static Rect _dropdownBtnRect;
     private static string[] _dropdownOptions;
@@ -610,6 +610,59 @@ public static class MenuRenderer
 
     }
 
+    private static void DrawBonePicker()
+    {
+        Rect header = Next(30f);
+        DrawRect(header, ColBlockBg, 6f);
+        DrawOutline(header, ColBlockBorder, 6f);
+        Text(new Rect(header.x + 9f, header.y, header.width - 18f, header.height),
+             "Target bone     " + AimbotModule.Bone + (_bonePickerOpen ? "  −" : "  +"),
+             _sLeft, ColText);
+        if (Click(header)) _bonePickerOpen = !_bonePickerOpen;
+        if (!_bonePickerOpen) return;
+
+        Rect area = Next(126f);
+        DrawRect(area, new Color(0.10f, 0.11f, 0.13f, 1f), 7f);
+        DrawOutline(area, ColBlockBorder, 7f);
+
+        float cx = area.x + area.width * 0.42f;
+        float top = area.y + 8f;
+        Rect head = new Rect(cx - 13f, top, 26f, 26f);
+        Rect neck = new Rect(cx - 10f, top + 27f, 20f, 14f);
+        Rect torso = new Rect(cx - 24f, top + 42f, 48f, 48f);
+        Rect headHit = new Rect(head.x - 7f, head.y - 4f, head.width + 14f, head.height + 8f);
+        Rect neckHit = new Rect(neck.x - 9f, neck.y - 3f, neck.width + 18f, neck.height + 6f);
+        Rect torsoHit = new Rect(torso.x - 8f, torso.y - 3f, torso.width + 16f, torso.height + 8f);
+
+        Color idle = new Color32(0x43, 0x45, 0x4D, 255);
+        Color selected = ColAccent;
+        DrawRect(head, AimbotModule.Bone == AimBone.Head ? selected : idle, 12f);
+        DrawRect(neck, AimbotModule.Bone == AimBone.Neck ? selected : idle, 5f);
+        DrawRect(torso, AimbotModule.Bone == AimBone.Chest ? selected : idle, 8f);
+        DrawRect(new Rect(cx - 35f, top + 48f, 10f, 38f), idle, 5f);
+        DrawRect(new Rect(cx + 25f, top + 48f, 10f, 38f), idle, 5f);
+        DrawRect(new Rect(cx - 18f, top + 88f, 11f, 27f), idle, 5f);
+        DrawRect(new Rect(cx + 7f, top + 88f, 11f, 27f), idle, 5f);
+
+        float labelX = area.x + area.width * 0.62f;
+        Text(new Rect(labelX, top + 2f, area.width * 0.32f, 22f), "HEAD", _sLeft,
+             AimbotModule.Bone == AimBone.Head ? ColAccent : ColTextDim);
+        Text(new Rect(labelX, top + 32f, area.width * 0.32f, 22f), "NECK", _sLeft,
+             AimbotModule.Bone == AimBone.Neck ? ColAccent : ColTextDim);
+        Text(new Rect(labelX, top + 65f, area.width * 0.32f, 22f), "BODY", _sLeft,
+             AimbotModule.Bone == AimBone.Chest ? ColAccent : ColTextDim);
+
+        AimBone? chosen = null;
+        if (Click(headHit)) chosen = AimBone.Head;
+        else if (Click(neckHit)) chosen = AimBone.Neck;
+        else if (Click(torsoHit)) chosen = AimBone.Chest;
+        if (chosen.HasValue)
+        {
+            AimbotModule.Bone = chosen.Value;
+            if (Plugin.CfgAimbotBone != null) Plugin.CfgAimbotBone.Value = chosen.Value.ToString();
+        }
+    }
+
     private static void DrawAimBlock()
     {
         BlockTitle("AIM");
@@ -631,15 +684,7 @@ public static class MenuRenderer
 
         Space(4f);
 
-        int boneIdx = AimbotModule.Bone == AimBone.Neck ? 0
-                    : AimbotModule.Bone == AimBone.Head ? 1
-                    : AimbotModule.Bone == AimBone.Chest ? 2 : -1;
-        Dropdown("Bone", BoneNames, boneIdx, (i) =>
-        {
-            AimBone b = i == 0 ? AimBone.Neck : i == 1 ? AimBone.Head : AimBone.Chest;
-            AimbotModule.Bone = b;
-            Plugin.CfgAimbotBone.Value = b.ToString();
-        });
+        DrawBonePicker();
 
         int modeIdx = KeybindState.ToggleMode ? 1 : 0;
         Dropdown("Mode", ModeNames, modeIdx, (i) =>
