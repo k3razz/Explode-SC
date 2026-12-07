@@ -9,8 +9,8 @@ public static class MenuRenderer
     public const float TabWidth = 94f;
     public const float Radius = 10f;
 
-    public const float BaseWidth = 560f;
-    public const float BaseHeight = 400f;
+    public const float BaseWidth = 540f;
+    public const float BaseHeight = 380f;
     public const float MinScale = 0.25f;
     public const float MaxScale = 2f;
 
@@ -20,24 +20,24 @@ public static class MenuRenderer
     private const float Pad = 10f;
     private const float SidebarDividerX = 104f;
     private const float ContentX = 118f;
-    private const int SectionCount = 4;
+    private const int SectionCount = 3;
 
     private const string HeaderTitle = "<color=#FF8C1A>E</color>xplode";
 
-    public static readonly Color ColPanelBg = new Color32(0x0B, 0x0F, 0x1A, 255);
-    public static readonly Color ColTabActive = new Color32(0x1B, 0x23, 0x40, 255);
-    public static readonly Color ColDivider = new Color32(0xA0, 0xB2, 0xDE, 255);
-    public static readonly Color ColBlockBg = new Color32(0x11, 0x17, 0x2A, 255);
-    public static readonly Color ColBlockBorder = new Color32(0x23, 0x2B, 0x45, 255);
-    public static readonly Color ColText = new Color32(0xD5, 0xD9, 0xE6, 255);
-    public static readonly Color ColTextDim = new Color32(0x7C, 0x86, 0xA2, 255);
-    public static readonly Color ColToggleTrack = new Color32(0x1E, 0x26, 0x40, 255);
+    public static readonly Color ColPanelBg = new Color32(0x14, 0x15, 0x19, 255);
+    public static readonly Color ColTabActive = new Color32(0x29, 0x2A, 0x30, 255);
+    public static readonly Color ColDivider = new Color32(0x70, 0x72, 0x7A, 255);
+    public static readonly Color ColBlockBg = new Color32(0x1B, 0x1C, 0x21, 255);
+    public static readonly Color ColBlockBorder = new Color32(0x2B, 0x2C, 0x32, 255);
+    public static readonly Color ColText = new Color32(0xE4, 0xE4, 0xE7, 255);
+    public static readonly Color ColTextDim = new Color32(0x8A, 0x8B, 0x92, 255);
+    public static readonly Color ColToggleTrack = new Color32(0x35, 0x36, 0x3D, 255);
     public static readonly Color ColToggleKnob = new Color32(0xFB, 0xFB, 0xFB, 255);
-    public static readonly Color ColAccent = new Color32(0x5B, 0x8C, 0xFF, 255);
+    public static readonly Color ColAccent = new Color32(0xFF, 0x8C, 0x1A, 255);
     public static readonly Color ColOrange = new Color32(0xFF, 0x8C, 0x1A, 255);
 
-    private static readonly Color ColLine = new Color(0.627f, 0.698f, 0.871f, 0.12f);
-    private static readonly Color ColButtonHover = new Color32(0x2E, 0x39, 0x5C, 255);
+    private static readonly Color ColLine = new Color(0.72f, 0.72f, 0.76f, 0.10f);
+    private static readonly Color ColButtonHover = new Color32(0x36, 0x37, 0x3E, 255);
 
     private static readonly string[] BoneNames = { "Neck", "Head", "Chest" };
     private static readonly string[] ModeNames = { "Hold", "Toggle" };
@@ -401,13 +401,10 @@ public static class MenuRenderer
         tabY += 36f;
         if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "Legit", 1)) SetSection(1);
         tabY += 36f;
-        if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "Movement", 2)) SetSection(2);
-        tabY += 36f;
-
         tabY += 8f;
-        Text(new Rect(tabX + 8f, tabY, TabWidth, 18f), "Screen", _sLeft, ColTextDim);
+        Text(new Rect(tabX + 8f, tabY, TabWidth, 18f), "Overlay", _sLeft, ColTextDim);
         tabY += 22f;
-        if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "Hud", 3)) SetSection(3);
+        if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "HUD", 2)) SetSection(2);
 
         DrawRect(new Rect(SidebarDividerX, HeaderH + Pad, 1f, BaseHeight - HeaderH - Pad * 2f), ColLine);
 
@@ -553,8 +550,7 @@ public static class MenuRenderer
         {
             case 0: DrawEspBlock(); break;
             case 1: DrawAimBlock(); break;
-            case 2: DrawMovementBlock(); break;
-            default: DrawHudBlock(); break;
+            case 2: DrawHudBlock(); break;
         }
 
         _contentH[section] = _y - top + 8f;
@@ -612,8 +608,6 @@ public static class MenuRenderer
         ToggleRow("Show T", ref TeamFilter.ShowTr);
         ToggleRow("Show CT", ref TeamFilter.ShowCt);
 
-        Space(8f);
-        BlockTitle("World");
     }
 
     private static void DrawAimBlock()
@@ -671,22 +665,6 @@ public static class MenuRenderer
                 KeybindState.AimbotKey = KeybindState.CapturingBackup;
                 KeybindState.Capturing = false;
             }
-        }
-    }
-
-    private static void DrawMovementBlock()
-    {
-        BlockTitle("MOVEMENT");
-        ToggleRow("Bunnyhop", ref BunnyhopModule.Enabled);
-        if (Plugin.CfgBunnyhopEnabled != null) Plugin.CfgBunnyhopEnabled.Value = BunnyhopModule.Enabled;
-
-        if (BunnyhopModule.Enabled)
-        {
-            Space(4f);
-            float mult = BunnyhopModule.Multiplier;
-            bool multDone = Slider("Speed Multiplier", ref mult, 1.1f, 3f, "F2", "x", 0.1f);
-            if (!Mathf.Approximately(mult, BunnyhopModule.Multiplier)) BunnyhopModule.Multiplier = mult;
-            if (multDone) Plugin.CfgBunnyhopMultiplier.Value = BunnyhopModule.Multiplier;
         }
     }
 
