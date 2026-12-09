@@ -2,14 +2,20 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.InteropServices;
+using HarmonyLib;
+using Il2CppInterop.Runtime.InteropTypes;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace MyDynamicESP;
 
-// Ragebot: silent aim + automatic fire. Target selection is shared with the
-// regular aimbot bone helper, while the shot itself is triggered through the
-// game's GunController.xsy() native method.
+// Ragebot: silent aim + automatic fire.
+//
+// Silent aim works by intercepting the native GunController direction helpers
+// (xsl / xsh) and replacing the direction only while a shot is being prepared.
+// The camera and AimingData are never touched, so the view stays where the
+// player is looking and the redirection is invisible locally and remotely.
 public static class RageBotModule
 {
     public static bool Enabled = false;
@@ -22,25 +28,75 @@ public static class RageBotModule
     public static Vector3 AimPoint { get; private set; }
     public static Tracked Target { get; private set; }
 
-    private const int PC_AIM_CONTROLLER = 0xD0;
-    private const int AIM_AIMING_DATA = 0x80;
-    private const int AIMDATA_CUR_AIM = 0x18;
-    private const int AIMDATA_CUR_EULER = 0x24;
-
     private const int GP_FIRE_RATE = 0xD4;
-    private const int GP_PENETRATION_POWER = 0x12C;
-
-    private const float MaxPitch = 89f;
 
     private static float _nextShot;
-    private static float _fireRateInterval = 0.1f;
+    private static float _pulseEnd;
+    private static bool _pressedByUs;
+    private static float _redirectUntil;
+    private static Vector3 _redirectPoint;
+    private static Vector3 _shootOrigin;
+    private static IntPtr _lastGun;
+
+    private static Harmony _harmony;
+    private static bool _patched;
     private static Type _gunType;
-    private static MethodInfo _fireMethod;
-    private static bool _fireResolveFailed;
-    private static bool _proxyFailed;
 
     public static bool IsActive =>
         Enabled && (KeybindState.RageBot.Key == KeyCode.None || KeybindState.RageBot.Active);
+
+    public static bool IsRedirecting =>
+        Time.unscaledTime <= _redirectUntil && _redirectPoint != Vector3.zero;
+
+    public static void Initialize()
+    {
+        if (_patched) return;
+        try
+        {
+            _gunType = FindTypeByName("GunController");
+            if (_gunType == null)
+            {
+                Plugin.LogSource?.LogInfo("[RageBot] GunController not found, silent aim disabled");
+                return;
+            }
+
+            MethodInfo xsl = _gunType.GetMethod("xsl",
+                BindingFlags.NonPublic | BindingFlags.Instance, null, new[] { typeof(bool) }, null);
+            MethodInfo xsh = _gunType.GetMethod("xsh",
+                BindingFlags.NonPublic | BindingFlags.Instance, null, new[] { typeof(Vector3) }, null);
+
+            _harmony = new Harmony("com.you.dynamicesp.ragebot");
+
+            if (xsl != null)
+            {
+                var postfix = typeof(RageBotModule).GetMethod(nameof(XslPostfix),
+                    BindingFlags.Static | BindingFlags.NonPublic);
+                _harmony.Patch(xsl, postfix: new HarmonyMethod(postfix));
+            }
+
+            if (xsh != null)
+            {
+                var prefix = typeof(RageBotModule).GetMethod(nameof(XshPrefix),
+                    BindingFlags.Static | BindingFlags.NonPublic);
+                _harmony.Patch(xsh, prefix: new HarmonyMethod(prefix));
+            }
+
+            _patched = xsl != null || xsh != null;
+            Plugin.LogSource?.LogInfo($"[RageBot] Silent aim hooks installed (xsl={xsl != null}, xsh={xsh != null})");
+        }
+        catch (Exception e)
+        {
+            Plugin.LogSource?.LogError($"[RageBot] Hook failed: {e.Message}");
+        }
+    }
+
+    public static void Dispose()
+    {
+        try { _harmony?.UnpatchSelf(); } catch { }
+        _harmony = null;
+        _patched = false;
+        Reset();
+    }
 
     public static void Reset()
     {
@@ -48,13 +104,17 @@ public static class RageBotModule
         Target = null;
         AimPoint = Vector3.zero;
         _nextShot = 0f;
+        _redirectUntil = 0f;
+        _redirectPoint = Vector3.zero;
+        _lastGun = IntPtr.Zero;
+        ReleaseInjected();
     }
 
     public static void Update(Camera cam, int localTeam, Dictionary<int, Tracked> tracked, Component localPlayer)
     {
-        if (!IsActive || cam == null || localPlayer == null)
+        if (!IsActive || cam == null || localPlayer == null || UiState.MenuVisible)
         {
-            Reset();
+            if (!IsActive || UiState.MenuVisible) Reset();
             return;
         }
 
@@ -63,17 +123,19 @@ public static class RageBotModule
         if (!HasTarget)
         {
             AimPoint = Vector3.zero;
+            ReleaseInjected();
             return;
         }
 
         AimPoint = AimbotModule.GetAimPoint(Target);
         if (AimPoint == Vector3.zero) { HasTarget = false; return; }
 
-        if (!WeaponCheats.TryGetCurrentGun(localPlayer, out IntPtr gun, out IntPtr parameters, out float penetrationPower))
+        if (!WeaponCheats.TryGetCurrentGun(localPlayer, out IntPtr gun, out IntPtr parameters, out int penetrationPower))
             return;
 
+        _lastGun = gun;
         float interval = ReadFireRate(parameters);
-        _fireRateInterval = interval;
+        _shootOrigin = cam.transform.position;
 
         bool userFire = false;
         try
@@ -83,20 +145,64 @@ public static class RageBotModule
         }
         catch { }
 
-        bool wantAutoFire = AutoShoot && Time.unscaledTime >= _nextShot;
-        if (!wantAutoFire && !userFire) return;
-
-        bool blocked = IsBlocked(cam, AimPoint, Target, localPlayer, out float distance);
-        bool canPenetrate = penetrationPower > 0;
-        if (blocked && !(AutoWall && canPenetrate)) return;
+        // A wall between camera and target blocks the shot unless AutoWall is
+        // enabled and the weapon can actually penetrate the accumulated
+        // material thickness.
+        if (IsBlocked(cam, AimPoint, Target, localPlayer, out int blockers, out float thicknessMm))
+        {
+            bool canPenetrate = AutoWall && penetrationPower > 0 && CanPenetrate(penetrationPower, blockers, thicknessMm);
+            if (!canPenetrate) return;
+        }
 
         if (SilentAim)
-            ApplySilentAim(localPlayer, cam, AimPoint);
-
-        if (wantAutoFire)
         {
-            if (TryFire(gun))
-                _nextShot = Time.unscaledTime + _fireRateInterval;
+            _redirectPoint = AimPoint;
+            _redirectUntil = Time.unscaledTime + 0.25f;
+        }
+
+        bool shouldAutoFire = AutoShoot && Time.unscaledTime >= _nextShot;
+
+        // Inject a one-frame left click when the player is not already firing.
+        if (shouldAutoFire && !userFire && !_pressedByUs)
+        {
+            if (WeaponCheats.GetCurrentAmmo(gun) > 0 && QueueLeftButton(true))
+            {
+                _pressedByUs = true;
+                _pulseEnd = Time.unscaledTime + 0.025f;
+                _nextShot = Time.unscaledTime + interval;
+            }
+        }
+
+        if (_pressedByUs && Time.unscaledTime >= _pulseEnd)
+            ReleaseInjected();
+    }
+
+    private static void ReleaseInjected()
+    {
+        if (!_pressedByUs) { _pulseEnd = 0f; return; }
+        _pressedByUs = false;
+        _pulseEnd = 0f;
+        QueueLeftButton(false);
+    }
+
+    private static bool QueueLeftButton(bool pressed)
+    {
+        try
+        {
+            var mouse = Mouse.current;
+            if (mouse == null) return false;
+            InputControlExtensions.CopyState<MouseState>(mouse, out MouseState state);
+            // Do not replay stale movement when injecting the click.
+            state.delta = Vector2.zero;
+            state.scroll = Vector2.zero;
+            state = state.WithButton(MouseButton.Left, pressed);
+            InputSystem.QueueStateEvent(mouse, state);
+            return true;
+        }
+        catch (Exception e)
+        {
+            Plugin.LogSource?.LogDebug($"[RageBot] input injection failed: {e.Message}");
+            return false;
         }
     }
 
@@ -142,130 +248,130 @@ public static class RageBotModule
         return best;
     }
 
-    // Returns true when world geometry blocks the shot before the target.
-    private static bool IsBlocked(Camera cam, Vector3 point, Tracked target, Component localPlayer, out float distance)
+    // Returns true when world geometry blocks the ray before the target.
+    // thicknessMm is the estimated AABB thickness of all blockers along the
+    // ray, which maps naturally to GunParameters._penetrationPower.
+    private static bool IsBlocked(Camera cam, Vector3 point, Tracked target, Component localPlayer,
+                                  out int blockers, out float thicknessMm)
     {
-        distance = 0f;
+        blockers = 0;
+        thicknessMm = 0f;
+
         Vector3 origin = cam.transform.position;
         Vector3 dir = point - origin;
-        distance = dir.magnitude;
+        float distance = dir.magnitude;
         if (distance < 0.01f) return false;
         dir /= distance;
 
         Transform localTransform = null;
         try { localTransform = localPlayer != null ? localPlayer.transform : null; } catch { }
         Transform targetTransform = target != null ? target.Transform : null;
+        Transform camTransform = cam.transform;
 
         try
         {
             var hits = Physics.RaycastAll(origin, dir, distance + 0.1f, ~0, QueryTriggerInteraction.Ignore);
-            float nearest = float.MaxValue;
-            Collider nearestCollider = null;
+            var seen = new HashSet<int>();
 
             for (int i = 0; i < hits.Length; i++)
             {
                 var hit = hits[i];
-                if (hit.distance < 0.1f) continue;
+                if (hit.distance < 0.15f || hit.distance > distance) continue;
                 var col = hit.collider;
                 if (col == null) continue;
 
                 Transform ht = col.transform;
+                if (ht == null) continue;
                 if (localTransform != null && (ht == localTransform || ht.IsChildOf(localTransform))) continue;
+                if (camTransform != null && (ht == camTransform || ht.IsChildOf(camTransform))) continue;
+                if (targetTransform != null && (ht == targetTransform || ht.IsChildOf(targetTransform))) continue;
 
-                if (hit.distance < nearest)
-                {
-                    nearest = hit.distance;
-                    nearestCollider = col;
-                }
+                if (!seen.Add(col.GetInstanceID())) continue;
+
+                blockers++;
+
+                // AABB extent projected on the ray gives a conservative wall
+                // thickness estimate (metres -> millimetres).
+                Bounds b = col.bounds;
+                Vector3 e = b.extents;
+                float half = Mathf.Abs(e.x * dir.x) + Mathf.Abs(e.y * dir.y) + Mathf.Abs(e.z * dir.z);
+                thicknessMm += Mathf.Max(0f, half * 2f * 1000f);
             }
 
-            if (nearestCollider == null) return false;
-            if (targetTransform != null && (nearestCollider.transform == targetTransform ||
-                                            nearestCollider.transform.IsChildOf(targetTransform)))
-                return false;
-
-            return true;
+            return blockers > 0;
         }
         catch { return false; }
     }
 
-    private static void ApplySilentAim(Component localPlayer, Camera cam, Vector3 point)
+    private static bool CanPenetrate(int penetrationPower, int blockers, float thicknessMm)
     {
-        try
-        {
-            IntPtr aim = Marshal.ReadIntPtr(localPlayer.Pointer, PC_AIM_CONTROLLER);
-            if (aim == IntPtr.Zero) return;
+        if (penetrationPower <= 0) return false;
 
-            IntPtr data = Marshal.ReadIntPtr(aim, AIM_AIMING_DATA);
-            if (data == IntPtr.Zero) return;
+        // Small values behave like a wall counter; larger values are the
+        // millimetre budget used by the game assets (e.g. 300).
+        if (penetrationPower <= 20)
+            return blockers <= penetrationPower;
 
-            Vector3 origin = cam.transform.position;
-            Vector3 dir = point - origin;
-            if (dir.sqrMagnitude < 0.0001f) return;
-            dir.Normalize();
-
-            float yaw = Mathf.Atan2(dir.x, dir.z) * Mathf.Rad2Deg;
-            float pitch = -Mathf.Asin(Mathf.Clamp(dir.y, -1f, 1f)) * Mathf.Rad2Deg;
-            pitch = Mathf.Clamp(pitch, -MaxPitch, MaxPitch);
-
-            Vector3 angles = new Vector3(pitch, yaw, 0f);
-            WriteVector(data, AIMDATA_CUR_EULER, angles);
-            WriteVector(data, AIMDATA_CUR_AIM, angles);
-        }
-        catch (Exception e)
-        {
-            Plugin.LogSource?.LogDebug($"[RageBot] silent aim failed: {e.Message}");
-        }
-    }
-
-    private static bool TryFire(IntPtr gun)
-    {
-        if (gun == IntPtr.Zero) return false;
-
-        if (_fireMethod == null && !_fireResolveFailed)
-            ResolveFireMethod();
-
-        if (_fireMethod == null) return false;
-        if (_proxyFailed) return false;
-
-        try
-        {
-            object proxy = Activator.CreateInstance(_gunType, new object[] { gun });
-            if (proxy == null) return false;
-            _fireMethod.Invoke(proxy, null);
-            return true;
-        }
-        catch (Exception e)
-        {
-            _proxyFailed = true;
-            Plugin.LogSource?.LogDebug($"[RageBot] fire invoke failed: {e.Message}");
+        if (blockers > Mathf.Max(1, penetrationPower / 60))
             return false;
-        }
+
+        return thicknessMm <= penetrationPower;
     }
 
-    private static void ResolveFireMethod()
+    private static Vector3 RedirectDirection()
     {
+        Camera cam = null;
+        try { cam = Camera.main; } catch { }
+        Vector3 origin = _shootOrigin;
+        if (origin == Vector3.zero && cam != null) origin = cam.transform.position;
+
+        Vector3 point = _redirectPoint != Vector3.zero ? _redirectPoint : AimPoint;
+        Vector3 dir = point - origin;
+        if (dir.sqrMagnitude < 0.0001f) return Vector3.zero;
+        return dir.normalized;
+    }
+
+    private static bool ShouldRedirect(object instance)
+    {
+        // Always redirect while a valid target exists so a manual click that
+        // is processed before LateUpdate is also covered. The time window
+        // keeps working during the auto-fire pulse.
+        bool allowed = IsRedirecting ||
+                       (SilentAim && IsActive && HasTarget && !UiState.MenuVisible && AimPoint != Vector3.zero);
+        if (!allowed) return false;
         try
         {
-            Type type = FindTypeByName("GunController");
-            if (type == null) { _fireResolveFailed = true; return; }
-
-            _gunType = type;
-            _fireMethod = type.GetMethod("xsy", BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null);
-            if (_fireMethod == null)
-                _fireMethod = type.GetMethod("xte", BindingFlags.Public | BindingFlags.Instance, null, Type.EmptyTypes, null);
-
-            if (_fireMethod == null)
+            if (instance is Il2CppObjectBase obj)
             {
-                _fireResolveFailed = true;
-                Plugin.LogSource?.LogInfo("[RageBot] GunController fire method not found");
+                IntPtr ptr = obj.Pointer;
+                if (_lastGun != IntPtr.Zero && ptr != _lastGun) return false;
+                if (WeaponCheats.CurrentGun != IntPtr.Zero && ptr != WeaponCheats.CurrentGun) return false;
             }
         }
-        catch (Exception e)
+        catch { }
+        return true;
+    }
+
+    private static void XslPostfix(object __instance, ref Vector3 __result)
+    {
+        try
         {
-            _fireResolveFailed = true;
-            Plugin.LogSource?.LogDebug($"[RageBot] resolve fire failed: {e.Message}");
+            if (!ShouldRedirect(__instance)) return;
+            Vector3 dir = RedirectDirection();
+            if (dir != Vector3.zero) __result = dir;
         }
+        catch { }
+    }
+
+    private static void XshPrefix(object __instance, ref Vector3 __0)
+    {
+        try
+        {
+            if (!ShouldRedirect(__instance)) return;
+            Vector3 dir = RedirectDirection();
+            if (dir != Vector3.zero) __0 = dir;
+        }
+        catch { }
     }
 
     private static Type FindTypeByName(string shortName)
@@ -287,20 +393,5 @@ public static class RageBotModule
             catch { }
         }
         return null;
-    }
-
-    private static Vector3 ReadVector(IntPtr address, int offset)
-    {
-        float x = BitConverter.Int32BitsToSingle(Marshal.ReadInt32(address, offset));
-        float y = BitConverter.Int32BitsToSingle(Marshal.ReadInt32(address, offset + 4));
-        float z = BitConverter.Int32BitsToSingle(Marshal.ReadInt32(address, offset + 8));
-        return new Vector3(x, y, z);
-    }
-
-    private static void WriteVector(IntPtr address, int offset, Vector3 value)
-    {
-        Marshal.WriteInt32(address, offset, BitConverter.SingleToInt32Bits(value.x));
-        Marshal.WriteInt32(address, offset + 4, BitConverter.SingleToInt32Bits(value.y));
-        Marshal.WriteInt32(address, offset + 8, BitConverter.SingleToInt32Bits(value.z));
     }
 }

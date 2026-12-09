@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using BepInEx.Configuration;
 using UnityEngine;
 
 namespace MyDynamicESP;
@@ -50,6 +51,7 @@ public static class MenuRenderer
     private static GUIStyle _sLeft, _sRight, _sCenter, _sTitle, _sBold, _sIntro;
 
     private static float _alpha = 1f;
+    private static float _drawScale = 1f;
     private static bool _inputOk = true;
     private static float _open;
     private static int _lastFrame = -10;
@@ -369,6 +371,7 @@ public static class MenuRenderer
 
         float s = Scale();
         float k = Mathf.Lerp(0.95f, 1f, eo);
+        _drawScale = s * k;
         _alpha = eo;
         _inputOk = true;
 
@@ -583,39 +586,108 @@ public static class MenuRenderer
 
         Event e = Event.current;
 
-        Rect btn = _dropdownBtnRect;
-
-        float itemH = 22f;
-        float listH = _dropdownOptions.Length * itemH + 4f;
-        Rect listRect = new Rect(btn.x, btn.yMax + 2f, btn.width, listH);
-
-        DrawRect(listRect, ColBlockBg, 6f);
-        DrawOutline(listRect, ColBlockBorder, 6f);
-
-        for (int i = 0; i < _dropdownOptions.Length; i++)
+        // The dropdown is stored in screen coordinates. Draw it with an
+        // identity matrix so it appears directly under its module instead of
+        // being transformed a second time by the menu scale matrix.
+        Matrix4x4 oldMatrix = GUI.matrix;
+        GUI.matrix = Matrix4x4.identity;
+        try
         {
-            Rect item = new Rect(listRect.x + 2f, listRect.y + 2f + i * itemH, listRect.width - 4f, itemH);
-            bool hover = Hover(item);
-            if (hover) DrawRect(item, new Color(1f, 1f, 1f, 0.06f), 4f);
-            Text(item, _dropdownOptions[i], _sLeft, i == _dropdownSelected ? ColAccent : ColText);
-            if (Click(item))
-            {
-                _dropdownCallback?.Invoke(i);
-                _openDropdown = -1;
-            }
-        }
+            Rect btn = _dropdownBtnRect;
 
-        if (e != null && e.type == EventType.MouseDown && !listRect.Contains(e.mousePosition) && !btn.Contains(e.mousePosition))
-            _openDropdown = -1;
+            float itemH = 22f;
+            float listH = _dropdownOptions.Length * itemH + 4f;
+
+            float x = Mathf.Clamp(btn.x, 4f, Mathf.Max(4f, Screen.width - btn.width - 4f));
+            float y = btn.yMax + 2f;
+            if (y + listH > Screen.height - 4f)
+                y = Mathf.Max(4f, btn.y - listH - 2f);
+
+            Rect listRect = new Rect(x, y, btn.width, listH);
+
+            DrawRect(listRect, ColBlockBg, 6f);
+            DrawOutline(listRect, ColBlockBorder, 6f);
+
+            for (int i = 0; i < _dropdownOptions.Length; i++)
+            {
+                Rect item = new Rect(listRect.x + 2f, listRect.y + 2f + i * itemH, listRect.width - 4f, itemH);
+                bool hover = Hover(item);
+                if (hover) DrawRect(item, new Color(1f, 1f, 1f, 0.06f), 4f);
+                Text(item, _dropdownOptions[i], _sLeft, i == _dropdownSelected ? ColAccent : ColText);
+                if (Click(item))
+                {
+                    _dropdownCallback?.Invoke(i);
+                    _openDropdown = -1;
+                }
+            }
+
+            if (e != null && e.type == EventType.MouseDown &&
+                !listRect.Contains(e.mousePosition) && !btn.Contains(e.mousePosition))
+                _openDropdown = -1;
+        }
+        finally
+        {
+            GUI.matrix = oldMatrix;
+        }
     }
 
     private static void DrawEspBlock()
     {
         BlockTitle("ESP");
-        ToggleRow("Enabled", ref EspModule.BoxesEnabled);
+
+        bool boxes = EspModule.BoxesEnabled;
+        ToggleRow("Boxes", ref boxes);
+        if (boxes != EspModule.BoxesEnabled)
+        {
+            EspModule.BoxesEnabled = boxes;
+            if (Plugin.CfgEspBoxes != null) Plugin.CfgEspBoxes.Value = boxes;
+        }
+
+        bool names = EspModule.NamesEnabled;
+        ToggleRow("Nicknames", ref names);
+        if (names != EspModule.NamesEnabled)
+        {
+            EspModule.NamesEnabled = names;
+            if (Plugin.CfgEspNames != null) Plugin.CfgEspNames.Value = names;
+        }
+
+        bool distance = EspModule.DistanceEnabled;
+        ToggleRow("Distance", ref distance);
+        if (distance != EspModule.DistanceEnabled)
+        {
+            EspModule.DistanceEnabled = distance;
+            if (Plugin.CfgEspDistance != null) Plugin.CfgEspDistance.Value = distance;
+        }
+
+        bool health = EspModule.HealthEnabled;
+        ToggleRow("Health Bar", ref health);
+        if (health != EspModule.HealthEnabled)
+        {
+            EspModule.HealthEnabled = health;
+            if (Plugin.CfgEspHealth != null) Plugin.CfgEspHealth.Value = health;
+        }
+
+        bool weapons = EspModule.WeaponsEnabled;
+        ToggleRow("Weapon Name", ref weapons);
+        if (weapons != EspModule.WeaponsEnabled)
+        {
+            EspModule.WeaponsEnabled = weapons;
+            if (Plugin.CfgEspWeapons != null) Plugin.CfgEspWeapons.Value = weapons;
+        }
+
         ToggleRow("Show Spec", ref TeamFilter.ShowSpectator);
         ToggleRow("Show T", ref TeamFilter.ShowTr);
         ToggleRow("Show CT", ref TeamFilter.ShowCt);
+
+        Space(8f);
+        BlockTitle("ESP COLORS");
+
+        ColorSliders("Box", EspModule.BoxColor,
+            c => EspModule.BoxColor = c, Plugin.CfgEspBoxColor);
+        ColorSliders("Fill", EspModule.BoxFill,
+            c => EspModule.BoxFill = c, Plugin.CfgEspBoxFill);
+        ColorSliders("Outline", EspModule.BoxOutline,
+            c => EspModule.BoxOutline = c, Plugin.CfgEspBoxOutline);
 
         Space(10f);
         BlockTitle("THIRD PERSON");
@@ -990,6 +1062,34 @@ public static class MenuRenderer
         v = Mathf.Clamp(val, min, max);
     }
 
+    private static void ColorSliders(string label, Color current, Action<Color> apply, ConfigEntry<string> cfg)
+    {
+        float r = current.r * 255f;
+        float g = current.g * 255f;
+        float b = current.b * 255f;
+        float a = current.a * 255f;
+
+        bool cr = Slider(label + " R", ref r, 0f, 255f, "F0", "", 1f);
+        bool cg = Slider(label + " G", ref g, 0f, 255f, "F0", "", 1f);
+        bool cb = Slider(label + " B", ref b, 0f, 255f, "F0", "", 1f);
+        bool ca = Slider(label + " A", ref a, 0f, 255f, "F0", "", 1f);
+
+        Color next = new Color(
+            Mathf.Clamp01(r / 255f),
+            Mathf.Clamp01(g / 255f),
+            Mathf.Clamp01(b / 255f),
+            Mathf.Clamp01(a / 255f));
+
+        if (next != current)
+        {
+            apply(next);
+            if (cfg != null) cfg.Value = EspModule.FormatColor(next);
+        }
+
+        if ((cr || cg || cb || ca) && cfg != null)
+            Plugin.ConfigFile?.Save();
+    }
+
     private static void Dropdown(string label, string[] options, int selected, Action<int> onSelect)
     {
         Rect r = Next(30f);
@@ -997,8 +1097,14 @@ public static class MenuRenderer
 
         Rect localBtn = new Rect(r.xMax - 8f - 150f, r.y + 3f, 150f, 24f);
 
-        Vector3 screenTL = GUI.matrix.MultiplyPoint3x4(new Vector3(localBtn.x, localBtn.y, 0));
-        Rect btnScreen = new Rect(screenTL.x, screenTL.y, localBtn.width * Scale(), localBtn.height * Scale());
+        // Convert the content-local button rect to screen space. The menu is
+        // scaled around the panel centre, then the scroll group offsets the
+        // content by (ContentX, HeaderH + Pad).
+        Rect panel = GetPanelRect();
+        float scale = _drawScale <= 0f ? 1f : _drawScale;
+        float sx = panel.center.x + (ContentX + localBtn.x - BaseWidth / 2f) * scale;
+        float sy = panel.center.y + (HeaderH + Pad + localBtn.y - BaseHeight / 2f) * scale;
+        Rect btnScreen = new Rect(sx, sy, localBtn.width * scale, localBtn.height * scale);
 
         int id = label.GetHashCode();
         bool open = _openDropdown == id;

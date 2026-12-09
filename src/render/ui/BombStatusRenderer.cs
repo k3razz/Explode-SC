@@ -32,6 +32,15 @@ public static class BombStatusRenderer
 
     public static void HandleDrag()
     {
+        if (!UiState.MenuVisible)
+        {
+            if (IsDragging)
+            {
+                IsDragging = false;
+                UiDragState.AnyDragging = false;
+            }
+            return;
+        }
         var rect = GetRect();
         Event e = Event.current;
         if (e == null) return;

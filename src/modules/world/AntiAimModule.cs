@@ -20,97 +20,119 @@ public enum AntiAimYaw
     Right = 4
 }
 
-// Writes fake view angles into the local player's AimingData so the server
-// sees a different look direction than the one used by the client camera.
+// Rotates the local character model only. The camera and AimingData are never
+// touched, so the player's view and real aim stay exactly where they are while
+// the body/head point elsewhere.
 public static class AntiAimModule
 {
     public static bool Enabled = false;
     public static AntiAimPitch Pitch = AntiAimPitch.None;
     public static AntiAimYaw Yaw = AntiAimYaw.None;
 
-    private const int PC_AIM_CONTROLLER = 0xD0;
-    private const int AIM_AIMING_DATA = 0x80;
-    private const int AIMDATA_CUR_AIM = 0x18;    // Vector3
-    private const int AIMDATA_CUR_EULER = 0x24;  // Vector3
+    private const int PC_CHARACTER_BIPED = 0x30;
+
+    private const int BIPED_NECK = 0x28;
+    private const int BIPED_SPINE = 0x30;
+    private const int BIPED_HIP = 0x88;
 
     private const float MaxPitch = 85f;
 
-    private static bool _hasLast;
-    private static Vector3 _lastWrite;
-    private static float _lastPitchOffset;
-    private static float _lastYawOffset;
+    private static Transform _neck, _spine, _hip;
+    private static Quaternion _neckBase, _spineBase, _hipBase;
+    private static bool _hasBases;
 
     public static void Reset()
     {
-        _hasLast = false;
-        _lastWrite = Vector3.zero;
-        _lastPitchOffset = 0f;
-        _lastYawOffset = 0f;
+        Restore();
     }
 
     public static void Update(Component localPlayer)
     {
-        if (!Enabled || localPlayer == null)
+        if (!Enabled || localPlayer == null || (Pitch == AntiAimPitch.None && Yaw == AntiAimYaw.None))
         {
-            Reset();
+            Restore();
             return;
         }
 
         try
         {
-            IntPtr aim = Marshal.ReadIntPtr(localPlayer.Pointer, PC_AIM_CONTROLLER);
-            if (aim == IntPtr.Zero) return;
+            IntPtr biped = Marshal.ReadIntPtr(localPlayer.Pointer, PC_CHARACTER_BIPED);
+            if (biped == IntPtr.Zero) return;
 
-            IntPtr data = Marshal.ReadIntPtr(aim, AIM_AIMING_DATA);
-            if (data == IntPtr.Zero) return;
+            Transform neck = ReadTransform(biped, BIPED_NECK);
+            Transform spine = ReadTransform(biped, BIPED_SPINE);
+            Transform hip = ReadTransform(biped, BIPED_HIP);
 
-            Vector3 current = ReadVector(data, AIMDATA_CUR_EULER);
-            Vector3 baseEuler = current;
+            if (neck == null && spine == null && hip == null) return;
 
-            // If the game did not overwrite our values since last frame,
-            // remove the offset we applied so it does not accumulate.
-            if (_hasLast && Vector3.Distance(current, _lastWrite) < 0.01f)
+            bool changed = !_hasBases ||
+                           !Same(neck, _neck) || !Same(spine, _spine) || !Same(hip, _hip);
+
+            if (changed)
             {
-                baseEuler.x -= _lastPitchOffset;
-                baseEuler.y -= _lastYawOffset;
+                // If the bone set was replaced (respawn / scene load), restore
+                // the old bones first so no offset leaks onto the new model.
+                if (_hasBases) Restore();
+
+                _neckBase = neck != null ? neck.localRotation : Quaternion.identity;
+                _spineBase = spine != null ? spine.localRotation : Quaternion.identity;
+                _hipBase = hip != null ? hip.localRotation : Quaternion.identity;
+
+                _neck = neck;
+                _spine = spine;
+                _hip = hip;
+                _hasBases = true;
             }
 
-            float pitchOffset = Pitch == AntiAimPitch.Up ? -MaxPitch
-                              : Pitch == AntiAimPitch.Down ? MaxPitch
-                              : 0f;
+            float pitch = Pitch == AntiAimPitch.Up ? -MaxPitch
+                        : Pitch == AntiAimPitch.Down ? MaxPitch
+                        : 0f;
 
-            float yawOffset = Yaw == AntiAimYaw.Back ? 180f
-                            : Yaw == AntiAimYaw.Left ? -90f
-                            : Yaw == AntiAimYaw.Right ? 90f
-                            : 0f;
+            float yaw = Yaw == AntiAimYaw.Back ? 180f
+                      : Yaw == AntiAimYaw.Forward ? 0f
+                      : Yaw == AntiAimYaw.Left ? -90f
+                      : Yaw == AntiAimYaw.Right ? 90f
+                      : 0f;
 
-            Vector3 fake = new Vector3(baseEuler.x + pitchOffset, baseEuler.y + yawOffset, baseEuler.z);
-            WriteVector(data, AIMDATA_CUR_EULER, fake);
-            WriteVector(data, AIMDATA_CUR_AIM, fake);
-
-            _lastWrite = fake;
-            _lastPitchOffset = pitchOffset;
-            _lastYawOffset = yawOffset;
-            _hasLast = true;
+            if (spine != null)
+                spine.localRotation = _spineBase * Quaternion.Euler(0f, yaw * 0.55f, 0f);
+            if (neck != null)
+                neck.localRotation = _neckBase * Quaternion.Euler(pitch, yaw * 0.30f, 0f);
+            if (hip != null)
+                hip.localRotation = _hipBase * Quaternion.Euler(0f, yaw * 0.75f, 0f);
         }
         catch (Exception e)
         {
-            Plugin.LogSource?.LogDebug($"[AntiAim] write failed: {e.Message}");
+            Plugin.LogSource?.LogDebug($"[AntiAim] model rotation failed: {e.Message}");
         }
     }
 
-    private static Vector3 ReadVector(IntPtr address, int offset)
+    private static void Restore()
     {
-        float x = BitConverter.Int32BitsToSingle(Marshal.ReadInt32(address, offset));
-        float y = BitConverter.Int32BitsToSingle(Marshal.ReadInt32(address, offset + 4));
-        float z = BitConverter.Int32BitsToSingle(Marshal.ReadInt32(address, offset + 8));
-        return new Vector3(x, y, z);
+        if (!_hasBases) return;
+        try
+        {
+            if (_neck != null) _neck.localRotation = _neckBase;
+            if (_spine != null) _spine.localRotation = _spineBase;
+            if (_hip != null) _hip.localRotation = _hipBase;
+        }
+        catch { }
+        _neck = null;
+        _spine = null;
+        _hip = null;
+        _hasBases = false;
     }
 
-    private static void WriteVector(IntPtr address, int offset, Vector3 value)
+    private static Transform ReadTransform(IntPtr biped, int offset)
     {
-        Marshal.WriteInt32(address, offset, BitConverter.SingleToInt32Bits(value.x));
-        Marshal.WriteInt32(address, offset + 4, BitConverter.SingleToInt32Bits(value.y));
-        Marshal.WriteInt32(address, offset + 8, BitConverter.SingleToInt32Bits(value.z));
+        IntPtr ptr = Marshal.ReadIntPtr(biped, offset);
+        if (ptr == IntPtr.Zero) return null;
+        try { return new Transform(ptr); } catch { return null; }
+    }
+
+    private static bool Same(Transform a, Transform b)
+    {
+        if (a == null || b == null) return a == null && b == null;
+        try { return a.Pointer == b.Pointer; } catch { return false; }
     }
 }

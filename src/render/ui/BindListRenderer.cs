@@ -77,6 +77,15 @@ public static class BindListRenderer
 
     public static void HandleDrag()
     {
+        if (!UiState.MenuVisible)
+        {
+            if (BindListState.IsDragging)
+            {
+                BindListState.IsDragging = false;
+                UiDragState.AnyDragging = false;
+            }
+            return;
+        }
         var rect = GetRect();
         Event e = Event.current;
         if (e == null) return;

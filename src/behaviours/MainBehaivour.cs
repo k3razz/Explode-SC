@@ -73,6 +73,11 @@ public partial class EspBehaviour : MonoBehaviour
             EspModule.BoxesEnabled = Plugin.CfgEspBoxes.Value;
             EspModule.NamesEnabled = Plugin.CfgEspNames.Value;
             EspModule.DistanceEnabled = Plugin.CfgEspDistance.Value;
+            EspModule.HealthEnabled = Plugin.CfgEspHealth.Value;
+            EspModule.WeaponsEnabled = Plugin.CfgEspWeapons.Value;
+            EspModule.BoxColor = EspModule.ParseColor(Plugin.CfgEspBoxColor.Value, EspModule.BoxColor);
+            EspModule.BoxFill = EspModule.ParseColor(Plugin.CfgEspBoxFill.Value, EspModule.BoxFill);
+            EspModule.BoxOutline = EspModule.ParseColor(Plugin.CfgEspBoxOutline.Value, EspModule.BoxOutline);
 
             AimbotModule.Enabled = Plugin.CfgAimbotEnabled.Value;
             AimbotModule.Fov = Plugin.CfgAimbotFov.Value;
@@ -120,6 +125,8 @@ public partial class EspBehaviour : MonoBehaviour
             WeaponCheats.Initialize(Plugin.CfgWeaponNoSpread.Value);
 
             HitNotifyModule.Initialize();
+            RageBotModule.Initialize();
+            InputBlocker.Install();
 
             if (!KeybindState.IntroPlayed)
             {
@@ -151,7 +158,9 @@ public partial class EspBehaviour : MonoBehaviour
         AntiAimModule.Reset();
         ThirdPersonModule.Reset();
         RageBotModule.Reset();
+        RageBotModule.Dispose();
         HitNotifyModule.Dispose();
+        InputBlocker.Uninstall();
         if (Instance == this) Instance = null;
     }
 
@@ -292,6 +301,7 @@ public partial class EspBehaviour : MonoBehaviour
             var localPlayer = pm != null ? ReadLocalPlayerFromPm(pm) : null;
             BunnyhopModule.Update(localPlayer);
             WeaponCheats.Update(localPlayer);
+            HitNotifyModule.SetLocalPlayer(localPlayer);
 
             AntiAimModule.Update(localPlayer);
             ThirdPersonModule.Update(localPlayer);
@@ -352,73 +362,8 @@ public partial class EspBehaviour : MonoBehaviour
 
             if (isRepaint)
             {
-                if (EspModule.BoxesEnabled && !UiState.MenuVisible)
-                {
-                    foreach (var t in EspModule.ToDraw)
-                    {
-                        try
-                        {
-                            if (t.Transform == null) continue;
-                            Vector3 hw = t.Transform.position + Vector3.up * EspModule.HeadOffset;
-                            Vector3 fw = t.Transform.position - Vector3.up * EspModule.FootOffset;
-                            Vector3 sh = _cam.WorldToScreenPoint(hw);
-                            Vector3 sf = _cam.WorldToScreenPoint(fw);
-                            if (sh.z < 0 || sf.z < 0) continue;
-
-                            float x = sh.x;
-                            float top = Screen.height - sh.y;
-                            float bottom = Screen.height - sf.y;
-                            float height = Mathf.Abs(bottom - top);
-                            float width = height * EspModule.BoxWidthRatio;
-                            if (width < 4f) width = 4f;
-                            if (height < 8f) height = 8f;
-                            float left = x - width / 2f;
-
-                            Color fill = t.Team == 1 ? new Color(1f, 0f, 0f, 0.12f) : new Color(0f, 0.5f, 1f, 0.12f);
-                            Color outl = t.Team == 1 ? Color.red : Color.cyan;
-
-                            GUI.color = fill;
-                            GUI.DrawTexture(new Rect(left, top, width, height), _whiteTex);
-                            GUI.color = outl;
-                            float th = 2f;
-                            GUI.DrawTexture(new Rect(left, top, width, th), _whiteTex);
-                            GUI.DrawTexture(new Rect(left, top + height - th, width, th), _whiteTex);
-                            GUI.DrawTexture(new Rect(left, top, th, height), _whiteTex);
-                            GUI.DrawTexture(new Rect(left + width - th, top, th, height), _whiteTex);
-                            GUI.color = Color.white;
-                        }
-                        catch { }
-                    }
-                }
-
-                if (EspModule.NamesEnabled && !UiState.MenuVisible)
-                {
-                    foreach (var t in EspModule.ToDraw)
-                    {
-                        try
-                        {
-                            if (t.Transform == null) continue;
-                            Vector3 hw = t.Transform.position + Vector3.up * EspModule.HeadOffset;
-                            Vector3 sh = _cam.WorldToScreenPoint(hw);
-                            if (sh.z < 0) continue;
-                            float x = sh.x;
-                            float top = Screen.height - sh.y;
-                            float dist = Vector3.Distance(_cam.transform.position, t.Transform.position);
-                            if (dist > EspModule.NameMaxDist) continue;
-
-                            string lbl = t.Name + (EspModule.DistanceEnabled ? $" [{dist:F0}m]" : "");
-                            Vector2 size = GUI.skin.label.CalcSize(new GUIContent(lbl));
-                            float lw = size.x + 10f;
-                            float ll = x - lw / 2f;
-
-                            GUI.color = new Color(0f, 0f, 0f, 0.65f);
-                            GUI.DrawTexture(new Rect(ll - 2f, top - 22f, lw + 4f, 20f), _whiteTex);
-                            GUI.color = Color.white;
-                            GUI.Label(new Rect(ll, top - 21f, lw, 18f), lbl);
-                        }
-                        catch { }
-                    }
-                }
+                if (!UiState.MenuVisible)
+                    EspModule.Draw(_whiteTex, _cam);
 
                 MenuRenderer.DrawFovCircle();
                 Watermark.DrawBackground(_whiteTex);

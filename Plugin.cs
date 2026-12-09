@@ -19,6 +19,11 @@ public class Plugin : BasePlugin
     public static ConfigEntry<bool> CfgEspBoxes;
     public static ConfigEntry<bool> CfgEspNames;
     public static ConfigEntry<bool> CfgEspDistance;
+    public static ConfigEntry<bool> CfgEspHealth;
+    public static ConfigEntry<bool> CfgEspWeapons;
+    public static ConfigEntry<string> CfgEspBoxColor;
+    public static ConfigEntry<string> CfgEspBoxFill;
+    public static ConfigEntry<string> CfgEspBoxOutline;
     public static ConfigEntry<bool> CfgOnlyEnemies;
     public static ConfigEntry<bool> CfgShowTr;
     public static ConfigEntry<bool> CfgShowCt;
@@ -92,6 +97,11 @@ public class Plugin : BasePlugin
             CfgEspBoxes = ConfigFile.Bind("ESP", "Boxes", true);
             CfgEspNames = ConfigFile.Bind("ESP", "Names", true);
             CfgEspDistance = ConfigFile.Bind("ESP", "Distance", true);
+            CfgEspHealth = ConfigFile.Bind("ESP", "HealthBar", true);
+            CfgEspWeapons = ConfigFile.Bind("ESP", "WeaponName", true);
+            CfgEspBoxColor = ConfigFile.Bind("ESP", "BoxColor", "255,80,80,255");
+            CfgEspBoxFill = ConfigFile.Bind("ESP", "BoxFill", "255,80,80,40");
+            CfgEspBoxOutline = ConfigFile.Bind("ESP", "BoxOutline", "255,255,255,80");
             CfgOnlyEnemies = ConfigFile.Bind("ESP", "OnlyEnemies", false);
             CfgShowTr = ConfigFile.Bind("ESP", "ShowTr", true);
             CfgShowCt = ConfigFile.Bind("ESP", "ShowCt", true);

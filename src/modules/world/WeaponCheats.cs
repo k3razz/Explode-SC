@@ -14,6 +14,10 @@ public static class WeaponCheats
 {
     public static bool NoSpread { get; private set; }
 
+    // The currently resolved GunController pointer, used by the silent-aim
+    // Harmony hooks to make sure only our own gun is redirected.
+    public static IntPtr CurrentGun => _gun;
+
     // PlayerController -> WeaponryController -> current WeaponController
     private const int PC_WEAPONRY = 0xD8;
     private const int WC_CURRENT_WEAPON = 0x98;
@@ -102,11 +106,11 @@ public static class WeaponCheats
     }
 
     // Shared resolver for other modules (autowall / autoshoot).
-    public static bool TryGetCurrentGun(Component localPlayer, out IntPtr gun, out IntPtr parameters, out float penetrationPower)
+    public static bool TryGetCurrentGun(Component localPlayer, out IntPtr gun, out IntPtr parameters, out int penetrationPower)
     {
         gun = IntPtr.Zero;
         parameters = IntPtr.Zero;
-        penetrationPower = 0f;
+        penetrationPower = 0;
         if (localPlayer == null) return false;
 
         try
@@ -114,10 +118,40 @@ public static class WeaponCheats
             parameters = Resolve(localPlayer.Pointer);
             gun = _gun;
             if (parameters == IntPtr.Zero) return false;
-            penetrationPower = ReadFloat(parameters, GP_PENETRATION_POWER);
+            penetrationPower = Marshal.ReadInt32(parameters, GP_PENETRATION_POWER);
             return true;
         }
         catch { return false; }
+    }
+
+    // Reads the display name of the player's current weapon. The game stores a
+    // managed string pointer on WeaponController (0x90).
+    public static string ReadWeaponName(IntPtr player)
+    {
+        try
+        {
+            if (player == IntPtr.Zero) return null;
+            IntPtr weaponry = Marshal.ReadIntPtr(player, PC_WEAPONRY);
+            if (weaponry == IntPtr.Zero) return null;
+            IntPtr weapon = Marshal.ReadIntPtr(weaponry, WC_CURRENT_WEAPON);
+            if (weapon == IntPtr.Zero) return null;
+            IntPtr namePtr = Marshal.ReadIntPtr(weapon, 0x90);
+            return ReadIl2CppString(namePtr);
+        }
+        catch { return null; }
+    }
+
+    // IL2CPP System.String layout: [klass][monitor][length @0x10][utf16 chars @0x14].
+    public static string ReadIl2CppString(IntPtr ptr)
+    {
+        if (ptr == IntPtr.Zero) return null;
+        try
+        {
+            int length = Marshal.ReadInt32(ptr, 0x10);
+            if (length <= 0 || length > 128) return null;
+            return Marshal.PtrToStringUni(ptr + 0x14, length);
+        }
+        catch { return null; }
     }
 
     public static int GetCurrentAmmo(IntPtr gun)

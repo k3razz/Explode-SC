@@ -1,13 +1,19 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
 using UnityEngine;
 
 namespace MyDynamicESP;
 
-// Moves the first-person camera backwards to produce a third-person view.
-// The offset is clamped against world geometry while ignoring the local player.
+// Moves the first-person camera backwards to produce a third-person view and
+// makes the local character model visible (the game normally hides it in FPS).
 public static class ThirdPersonModule
 {
     public static bool Enabled = false;
     public static float Distance = 2.5f;
+
+    private const int PC_CHARACTER_BIPED = 0x30;
+    private const int PC_ARMS_BIPED = 0x38;
 
     private static Vector3 _restorePos;
     private static bool _hasRestore;
@@ -15,6 +21,14 @@ public static class ThirdPersonModule
     private static Vector3 _basePos;
     private static Vector3 _lastApplied;
     private static bool _hasApplied;
+
+    private static readonly List<(Renderer renderer, bool enabled)> _charRenderers =
+        new List<(Renderer, bool)>();
+    private static readonly List<(Renderer renderer, bool enabled)> _armsRenderers =
+        new List<(Renderer, bool)>();
+    private static GameObject _charRoot;
+    private static bool _charRootActive;
+    private static bool _renderersCaptured;
 
     public static bool IsActive =>
         Enabled && (KeybindState.ThirdPerson.Key == KeyCode.None || KeybindState.ThirdPerson.Active);
@@ -31,10 +45,13 @@ public static class ThirdPersonModule
             {
                 try { cam.transform.position = _restorePos; } catch { }
             }
+            RestoreRenderers();
             _wasActive = false;
             _hasApplied = false;
             return;
         }
+
+        ApplyRenderers(localPlayer);
 
         Vector3 current = cam.transform.position;
 
@@ -91,8 +108,119 @@ public static class ThirdPersonModule
         _hasApplied = true;
     }
 
+    private static void ApplyRenderers(Component localPlayer)
+    {
+        if (localPlayer == null) return;
+
+        try
+        {
+            if (!_renderersCaptured)
+                CaptureRenderers(localPlayer);
+        }
+        catch { }
+
+        // The game may re-disable the local model every frame; enforce the
+        // desired state while third person is active.
+        for (int i = 0; i < _charRenderers.Count; i++)
+        {
+            var entry = _charRenderers[i];
+            try { if (entry.renderer != null && !entry.renderer.enabled) entry.renderer.enabled = true; } catch { }
+        }
+        for (int i = 0; i < _armsRenderers.Count; i++)
+        {
+            var entry = _armsRenderers[i];
+            try { if (entry.renderer != null && entry.renderer.enabled) entry.renderer.enabled = false; } catch { }
+        }
+    }
+
+    private static void CaptureRenderers(Component localPlayer)
+    {
+        _charRenderers.Clear();
+        _armsRenderers.Clear();
+
+        IntPtr charPtr = Marshal.ReadIntPtr(localPlayer.Pointer, PC_CHARACTER_BIPED);
+        if (charPtr != IntPtr.Zero)
+        {
+            try
+            {
+                var comp = new Component(charPtr);
+                var go = comp.gameObject;
+                if (go != null)
+                {
+                    _charRoot = go;
+                    _charRootActive = go.activeSelf;
+                    if (!go.activeSelf) go.SetActive(true);
+                }
+
+                var renderers = comp.GetComponentsInChildren<Renderer>(true);
+                if (renderers != null)
+                {
+                    foreach (var r in renderers)
+                    {
+                        if (r == null) continue;
+                        _charRenderers.Add((r, r.enabled));
+                        try { r.enabled = true; } catch { }
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.LogSource?.LogDebug($"[ThirdPerson] character renderers failed: {e.Message}");
+            }
+        }
+
+        IntPtr armsPtr = Marshal.ReadIntPtr(localPlayer.Pointer, PC_ARMS_BIPED);
+        if (armsPtr != IntPtr.Zero)
+        {
+            try
+            {
+                var comp = new Component(armsPtr);
+                var renderers = comp.GetComponentsInChildren<Renderer>(true);
+                if (renderers != null)
+                {
+                    foreach (var r in renderers)
+                    {
+                        if (r == null) continue;
+                        _armsRenderers.Add((r, r.enabled));
+                        try { r.enabled = false; } catch { }
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.LogSource?.LogDebug($"[ThirdPerson] arms renderers failed: {e.Message}");
+            }
+        }
+
+        _renderersCaptured = true;
+    }
+
+    private static void RestoreRenderers()
+    {
+        if (!_renderersCaptured) return;
+
+        for (int i = 0; i < _charRenderers.Count; i++)
+        {
+            var entry = _charRenderers[i];
+            try { if (entry.renderer != null) entry.renderer.enabled = entry.enabled; } catch { }
+        }
+        for (int i = 0; i < _armsRenderers.Count; i++)
+        {
+            var entry = _armsRenderers[i];
+            try { if (entry.renderer != null) entry.renderer.enabled = entry.enabled; } catch { }
+        }
+
+        try { if (_charRoot != null) _charRoot.SetActive(_charRootActive); } catch { }
+
+        _charRenderers.Clear();
+        _armsRenderers.Clear();
+        _charRoot = null;
+        _renderersCaptured = false;
+    }
+
     public static void Reset()
     {
+        RestoreRenderers();
         _wasActive = false;
         _hasRestore = false;
         _hasApplied = false;

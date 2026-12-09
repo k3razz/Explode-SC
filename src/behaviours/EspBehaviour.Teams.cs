@@ -279,6 +279,11 @@ public partial class EspBehaviour
             var dead = new List<int>();
             foreach (var kv in EspModule.TrackedDict) if (!EspModule.SeenList.Contains(kv.Key)) dead.Add(kv.Key);
             foreach (var id in dead) EspModule.TrackedDict.Remove(id);
+
+            var alive = new HashSet<int>();
+            foreach (var kv in EspModule.TrackedDict) alive.Add(kv.Key);
+            foreach (var id in EspModule.SeenList) alive.Add(id);
+            HitNotifyModule.Prune(alive);
         }
         catch (Exception e) { LogThrottled("scan_ex", $"[ESP] DoScan EX: {e}", true); }
     }
@@ -311,9 +316,22 @@ public partial class EspBehaviour
                     object biped = null;
                     try { var bf = c.GetType().GetField("_characterBiped", BindingFlags.NonPublic | BindingFlags.Instance); if (bf != null) biped = bf.GetValue(c); } catch { }
 
+                    string weaponName = WeaponCheats.ReadWeaponName(c.Pointer);
+                    IntPtr pointer = c.Pointer;
+
                     bool isNew = !EspModule.TrackedDict.ContainsKey(id);
-                    EspModule.TrackedDict[id] = new Tracked { Transform = tr, IsBot = isBot, Team = team, Name = name, BipedMap = biped };
-                    if (isNew) Plugin.LogSource?.LogInfo($"[ESP] +{label}: '{name}' team={team}");
+                    EspModule.TrackedDict[id] = new Tracked
+                    {
+                        Transform = tr,
+                        IsBot = isBot,
+                        Team = team,
+                        Name = name,
+                        BipedMap = biped,
+                        Id = id,
+                        Pointer = pointer,
+                        WeaponName = weaponName
+                    };
+                    if (isNew) Plugin.LogSource?.LogInfo($"[ESP] +{label}: '{name}' team={team} weapon='{weaponName}'");
                 }
                 catch { }
             }

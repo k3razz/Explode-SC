@@ -15,6 +15,11 @@ public static class HitNotifyModule
     private const int BBR_DAMAGE = 0x18;
     private const int BBR_HITINFO = 0x28;
     private const int BBR_FLAGS = 0x30;
+    private const int BBR_ATTACKER = 0x38;
+
+    // PlayerController -> NetworkController -> Controller base edq.
+    private const int PC_NETWORK = 0x110;
+    private const int CONTROLLER_EDQ = 0x38;
 
     private const int CGB_POSITION = 0x10;
     private const int CGB_HITS = 0x38;
@@ -27,6 +32,36 @@ public static class HitNotifyModule
     private static Harmony _harmony;
     private static bool _installed;
     private static readonly Dictionary<int, float> Health = new Dictionary<int, float>();
+    private static IntPtr _localEdq;
+
+    // Called every frame by the behaviour with the resolved local player.
+    public static void SetLocalPlayer(Component localPlayer)
+    {
+        if (localPlayer == null) { _localEdq = IntPtr.Zero; return; }
+        try
+        {
+            IntPtr network = Marshal.ReadIntPtr(localPlayer.Pointer, PC_NETWORK);
+            _localEdq = network != IntPtr.Zero ? Marshal.ReadIntPtr(network, CONTROLLER_EDQ) : IntPtr.Zero;
+        }
+        catch { _localEdq = IntPtr.Zero; }
+    }
+
+    public static float GetHealth(int id)
+    {
+        if (id == 0) return 100f;
+        if (Health.TryGetValue(id, out float value)) return value;
+        return 100f;
+    }
+
+    public static void Prune(IEnumerable<int> alive)
+    {
+        if (alive == null) return;
+        var set = alive as HashSet<int> ?? new HashSet<int>(alive);
+        var dead = new List<int>();
+        foreach (var key in Health.Keys)
+            if (!set.Contains(key)) dead.Add(key);
+        foreach (var key in dead) Health.Remove(key);
+    }
 
     public static void Initialize()
     {
@@ -75,6 +110,7 @@ public static class HitNotifyModule
     {
         Health.Clear();
         HitNotification.Clear();
+        _localEdq = IntPtr.Zero;
     }
 
     public static void Dispose()
@@ -95,6 +131,15 @@ public static class HitNotifyModule
             IntPtr ptr = result.Pointer;
             if (ptr == IntPtr.Zero) return;
 
+            // Only show hits caused by the local player. The attacker field is
+            // the hit network controller (edq); compare it to ours.
+            if (_localEdq != IntPtr.Zero)
+            {
+                IntPtr attacker = IntPtr.Zero;
+                try { attacker = Marshal.ReadIntPtr(ptr, BBR_ATTACKER); } catch { }
+                if (attacker == IntPtr.Zero || attacker != _localEdq) return;
+            }
+
             int damage = Marshal.ReadInt32(ptr, BBR_DAMAGE);
             int flags = Marshal.ReadInt16(ptr, BBR_FLAGS);
             bool headshot = (flags & 1) != 0;
@@ -113,7 +158,6 @@ public static class HitNotifyModule
                 if (!Health.TryGetValue(targetId, out remaining)) remaining = 100f;
                 remaining = Mathf.Max(0f, remaining - damage);
                 Health[targetId] = remaining;
-                if (remaining <= 0f) Health[targetId] = 100f;
             }
             else
             {
