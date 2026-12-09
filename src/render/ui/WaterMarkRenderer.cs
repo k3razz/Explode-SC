@@ -84,7 +84,7 @@ public static class Watermark
         if (_gradient != null)
         {
             GUI.color = Color.white;
-            GUI.DrawTexture(new Rect(rect.x, rect.yMax - 5f, rect.width, 5f), _gradient);
+            GUI.DrawTexture(new Rect(rect.x, rect.yMax - 2.5f, rect.width, 2.5f), _gradient);
             GUI.color = Color.white;
         }
     }
@@ -103,7 +103,7 @@ public static class Watermark
 
     public static void HandleDrag()
     {
-        if (!IsVisible) return;
+        if (!IsVisible || !UiState.MenuVisible) return;
         Event e = Event.current;
         if (e == null) return;
 
