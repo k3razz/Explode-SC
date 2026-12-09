@@ -102,7 +102,6 @@ public partial class EspBehaviour : MonoBehaviour
             
             WeaponCheats.Initialize(
                 Plugin.CfgWeaponNoSpread.Value,
-                Plugin.CfgWeaponInfiniteAmmo.Value,
                 Plugin.CfgWeaponMaxPenetration.Value);
 
             if (!KeybindState.IntroPlayed)
@@ -131,6 +130,7 @@ public partial class EspBehaviour : MonoBehaviour
     {
         try { if (_whiteTex != null) Destroy(_whiteTex); } catch { }
         BunnyhopModule.Clear();
+        WeaponCheats.Clear();
         if (Instance == this) Instance = null;
     }
 
@@ -175,6 +175,7 @@ public partial class EspBehaviour : MonoBehaviour
                     _lastMapName = currentScene;
                     _localTeam = -1;
                     _cachedPm = null;
+                    WeaponCheats.OnSceneChanged();
                     Plugin.LogSource?.LogInfo($"[ESP] Scene changed to '{currentScene}', localTeam reset.");
                 }
             }
@@ -263,15 +264,9 @@ public partial class EspBehaviour : MonoBehaviour
 
             // Bunnyhop is updated even while disabled so native values can be restored.
             var pm = FindPlayerManager();
-            if (pm != null)
-            {
-                var localPlayer = ReadLocalPlayerFromPm(pm);
-                BunnyhopModule.Update(localPlayer);
-            }
-            else
-            {
-                BunnyhopModule.Update(null);
-            }
+            var localPlayer = pm != null ? ReadLocalPlayerFromPm(pm) : null;
+            BunnyhopModule.Update(localPlayer);
+            WeaponCheats.Update(localPlayer);
         }
         catch (Exception e) { LogThrottled("aim_ex", $"[ESP] LateUpdate EX: {e.Message}", true); }
     }

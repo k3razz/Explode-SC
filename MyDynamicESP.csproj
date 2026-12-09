@@ -9,6 +9,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- Il2CppDumper output is reference material, not compilable source. -->
+    <Compile Remove="dump/**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Reference Include="BepInEx.Core">
       <HintPath>libs/BepInEx.Core.dll</HintPath>
       <Private>false</Private>

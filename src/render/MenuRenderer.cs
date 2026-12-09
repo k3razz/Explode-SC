@@ -403,7 +403,7 @@ public static class MenuRenderer
         tabY += 36f;
         if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "Movement", 3)) SetSection(3);
         tabY += 36f;
-        if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "Weapon", 4)) SetSection(4);
+        if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "Rage", 4)) SetSection(4);
         tabY += 36f;
         tabY += 8f;
         Text(new Rect(tabX + 8f, tabY, TabWidth, 18f), "Overlay", _sLeft, ColTextDim);
@@ -556,7 +556,7 @@ public static class MenuRenderer
             case 1: DrawAimBlock(); break;
             case 2: DrawHudBlock(); break;
             case 3: DrawBunnyhopBlock(); break;
-            case 4: DrawWeaponBlock(); break;
+            case 4: DrawRageBlock(); break;
         }
 
         _contentH[section] = _y - top + 8f;
@@ -743,19 +743,19 @@ public static class MenuRenderer
         _y += 46f;
     }
 
-    private static void DrawWeaponBlock()
+    private static void DrawRageBlock()
     {
-        BlockTitle("WEAPON");
+        BlockTitle("RAGE");
+
+        // Weapon subsection
+        Text(new Rect(_ix + 8f, _y, _iw - 16f, 20f), "Weapon", _sTitle, ColText);
+        DrawRect(new Rect(_ix, _y + 24f, _iw, 1f), ColLine);
+        _y += 32f;
 
         bool noSpread = WeaponCheats.NoSpread;
         ToggleRow("NoSpread", ref noSpread);
         if (noSpread != WeaponCheats.NoSpread)
             WeaponCheats.SetNoSpread(noSpread);
-
-        bool infiniteAmmo = WeaponCheats.InfiniteAmmo;
-        ToggleRow("Infinite Ammo", ref infiniteAmmo);
-        if (infiniteAmmo != WeaponCheats.InfiniteAmmo)
-            WeaponCheats.SetInfiniteAmmo(infiniteAmmo);
 
         bool maxPenetration = WeaponCheats.MaxPenetration;
         ToggleRow("Max Penetration", ref maxPenetration);
@@ -763,10 +763,12 @@ public static class MenuRenderer
             WeaponCheats.SetMaxPenetration(maxPenetration);
 
         Space(12f);
-        Text(new Rect(_ix + 8f, _y, _iw - 16f, 44f),
-             "Status-only switches.\\nGame weapon parameters are not modified.",
-             _sLeft, ColTextDim);
-        _y += 48f;
+        Text(new Rect(_ix + 8f, _y, _iw - 16f, 22f),
+             "NoSpread removes bullet dispersion.", _sLeft, ColTextDim);
+        _y += 20f;
+        Text(new Rect(_ix + 8f, _y, _iw - 16f, 22f),
+             "Max Penetration lets rounds pass through map geometry.", _sLeft, ColTextDim);
+        _y += 26f;
     }
 
     private static void DrawHudBlock()
