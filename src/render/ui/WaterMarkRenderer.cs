@@ -84,7 +84,8 @@ public static class Watermark
         if (_gradient != null)
         {
             GUI.color = Color.white;
-            GUI.DrawTexture(new Rect(rect.x, rect.yMax - 5f, rect.width, 5f), _gradient);
+            // Half thickness (was 5px) so the accent bar stays subtle.
+            GUI.DrawTexture(new Rect(rect.x, rect.yMax - 2.5f, rect.width, 2.5f), _gradient);
             GUI.color = Color.white;
         }
     }
