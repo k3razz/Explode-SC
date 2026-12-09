@@ -9,11 +9,10 @@ namespace MyDynamicESP;
 // Real weapon-parameter writer for StandChillow (IL2CPP).
 // Resolves the local player's active GunController and writes the live
 // GunParameters asset. Originals are saved once per weapon asset and
-// restored when a feature is switched off or the weapon changes.
+// restored when the feature is switched off or the weapon changes.
 public static class WeaponCheats
 {
     public static bool NoSpread { get; private set; }
-    public static bool MaxPenetration { get; private set; }
 
     // PlayerController -> WeaponryController -> current WeaponController
     private const int PC_WEAPONRY = 0xD8;
@@ -25,8 +24,10 @@ public static class WeaponCheats
     // GunController -> AccuracyData (runtime spread/recoil angle)
     private const int GUN_ACCURACY_DATA = 0x168;
 
+    // GunController -> current ammo (short)
+    private const int GUN_CURRENT_AMMO = 0xE4;
+
     // GunParameters fields
-    private const int GP_HIT_RANGE = 0xD0;
     private const int GP_RECOIL_PARAMETERS = 0xE0;
     private const int GP_ACCURACY_MULT_ON_JUMP = 0xF0;
     private const int GP_ACCURACY_MULT_ON_CROUCH = 0x104;
@@ -35,8 +36,6 @@ public static class WeaponCheats
     private const int GP_RECOIL_AIM_MULT = 0x108;
     private const int GP_RECOIL_AIM_MULT_ON_CROUCH = 0x110;
     private const int GP_ACCURACY_AIM_MULT_ON_CROUCH = 0x114;
-    private const int GP_ACCURATE_RANGE = 0x118;
-    private const int GP_ARMOR_PENETRATION = 0x128;
     private const int GP_PENETRATION_POWER = 0x12C;
 
     // RecoilParameters fields
@@ -47,20 +46,10 @@ public static class WeaponCheats
     private const int AD_ACCURACY_ANGLE = 0x10;
     private const int AD_RECOIL_ANGLE = 0x14;
 
-    private const float MaxHitRange = 100000f;
-    private const float MaxArmorPenetration = 100f;
-    private const int MaxPenetrationPower = 1000;
-    private const int MaxAccurateRange = 100000;
-
     private static IntPtr _gun;        // GunController*
     private static IntPtr _params;     // GunParameters*
     private static IntPtr _recoil;     // RecoilParameters*
     private static bool _saved;
-
-    private static float _oHitRange;
-    private static float _oArmorPenetration;
-    private static int _oPenetrationPower;
-    private static int _oAccurateRange;
 
     private static float _oAccMultJump;
     private static float _oAccMultCrouch;
@@ -72,33 +61,20 @@ public static class WeaponCheats
     private static float _oRecoilHorizontal;
     private static float _oRecoilVertical;
 
-    private static string _notificationText;
-    private static float _notificationUntil;
-    private static GUIStyle _notificationStyle;
-
-    public static void Initialize(bool noSpread, bool maxPenetration)
+    public static void Initialize(bool noSpread)
     {
         NoSpread = noSpread;
-        MaxPenetration = maxPenetration;
     }
 
     public static void SetNoSpread(bool enabled)
     {
         NoSpread = enabled;
         Persist(Plugin.CfgWeaponNoSpread, enabled);
-        Notify("NoSpread", enabled);
-    }
-
-    public static void SetMaxPenetration(bool enabled)
-    {
-        MaxPenetration = enabled;
-        Persist(Plugin.CfgWeaponMaxPenetration, enabled);
-        Notify("Max Penetration", enabled);
     }
 
     public static void Update(Component localPlayer)
     {
-        if (!NoSpread && !MaxPenetration)
+        if (!NoSpread)
         {
             Restore();
             return;
@@ -122,8 +98,32 @@ public static class WeaponCheats
             SaveOriginals(target);
         }
 
-        ApplyNoSpread(NoSpread);
-        ApplyMaxPenetration(MaxPenetration);
+        ApplyNoSpread(true);
+    }
+
+    // Shared resolver for other modules (autowall / autoshoot).
+    public static bool TryGetCurrentGun(Component localPlayer, out IntPtr gun, out IntPtr parameters, out float penetrationPower)
+    {
+        gun = IntPtr.Zero;
+        parameters = IntPtr.Zero;
+        penetrationPower = 0f;
+        if (localPlayer == null) return false;
+
+        try
+        {
+            parameters = Resolve(localPlayer.Pointer);
+            gun = _gun;
+            if (parameters == IntPtr.Zero) return false;
+            penetrationPower = ReadFloat(parameters, GP_PENETRATION_POWER);
+            return true;
+        }
+        catch { return false; }
+    }
+
+    public static int GetCurrentAmmo(IntPtr gun)
+    {
+        try { return gun == IntPtr.Zero ? 0 : (short)Marshal.ReadInt16(gun, GUN_CURRENT_AMMO); }
+        catch { return 0; }
     }
 
     private static IntPtr Resolve(IntPtr player)
@@ -165,11 +165,6 @@ public static class WeaponCheats
     {
         _params = parameters;
         _recoil = Marshal.ReadIntPtr(parameters, GP_RECOIL_PARAMETERS);
-
-        _oHitRange = ReadFloat(parameters, GP_HIT_RANGE);
-        _oArmorPenetration = ReadFloat(parameters, GP_ARMOR_PENETRATION);
-        _oPenetrationPower = Marshal.ReadInt32(parameters, GP_PENETRATION_POWER);
-        _oAccurateRange = Marshal.ReadInt32(parameters, GP_ACCURATE_RANGE);
 
         _oAccMultJump = ReadFloat(parameters, GP_ACCURACY_MULT_ON_JUMP);
         _oAccMultCrouch = ReadFloat(parameters, GP_ACCURACY_MULT_ON_CROUCH);
@@ -242,41 +237,11 @@ public static class WeaponCheats
         }
     }
 
-    private static void ApplyMaxPenetration(bool enabled)
-    {
-        try
-        {
-            if (enabled)
-            {
-                WriteFloat(_params, GP_HIT_RANGE, MaxHitRange);
-                WriteFloat(_params, GP_ARMOR_PENETRATION, MaxArmorPenetration);
-                Marshal.WriteInt32(_params, GP_PENETRATION_POWER, MaxPenetrationPower);
-                Marshal.WriteInt32(_params, GP_ACCURATE_RANGE, MaxAccurateRange);
-            }
-            else
-            {
-                WriteFloat(_params, GP_HIT_RANGE, _oHitRange);
-                WriteFloat(_params, GP_ARMOR_PENETRATION, _oArmorPenetration);
-                Marshal.WriteInt32(_params, GP_PENETRATION_POWER, _oPenetrationPower);
-                Marshal.WriteInt32(_params, GP_ACCURATE_RANGE, _oAccurateRange);
-            }
-        }
-        catch (Exception e)
-        {
-            Plugin.LogSource?.LogDebug($"[Weapon] Penetration write failed: {e.Message}");
-        }
-    }
-
     private static void Restore()
     {
         if (!_saved) return;
         try
         {
-            WriteFloat(_params, GP_HIT_RANGE, _oHitRange);
-            WriteFloat(_params, GP_ARMOR_PENETRATION, _oArmorPenetration);
-            Marshal.WriteInt32(_params, GP_PENETRATION_POWER, _oPenetrationPower);
-            Marshal.WriteInt32(_params, GP_ACCURATE_RANGE, _oAccurateRange);
-
             WriteFloat(_params, GP_ACCURACY_MULT_ON_JUMP, _oAccMultJump);
             WriteFloat(_params, GP_ACCURACY_MULT_ON_CROUCH, _oAccMultCrouch);
             WriteFloat(_params, GP_ACCURACY_AIM_MULT, _oAccAimMult);
@@ -333,46 +298,5 @@ public static class WeaponCheats
         if (entry == null) return;
         entry.Value = value;
         Plugin.ConfigFile?.Save();
-    }
-
-    private static void Notify(string name, bool enabled)
-    {
-        _notificationText = name + (enabled ? ": Enabled" : ": Disabled");
-        _notificationUntil = Time.unscaledTime + 2.2f;
-    }
-
-    public static void DrawNotification(Texture2D whiteTexture)
-    {
-        if (string.IsNullOrEmpty(_notificationText) || whiteTexture == null) return;
-
-        float remaining = _notificationUntil - Time.unscaledTime;
-        if (remaining <= 0f)
-        {
-            _notificationText = null;
-            return;
-        }
-
-        if (_notificationStyle == null)
-        {
-            _notificationStyle = new GUIStyle
-            {
-                alignment = TextAnchor.MiddleCenter,
-                fontSize = 14,
-                fontStyle = FontStyle.Bold
-            };
-            _notificationStyle.normal.textColor = Color.white;
-        }
-
-        float alpha = Mathf.Clamp01(Mathf.Min((2.2f - remaining) / 0.15f, remaining / 0.35f));
-        Rect rect = new Rect((Screen.width - 250f) * 0.5f, 42f, 250f, 38f);
-
-        Color old = GUI.color;
-        GUI.color = new Color(0.07f, 0.08f, 0.11f, 0.94f * alpha);
-        GUI.DrawTexture(rect, whiteTexture);
-        GUI.color = new Color(1f, 0.55f, 0.12f, alpha);
-        GUI.DrawTexture(new Rect(rect.x, rect.y, 3f, rect.height), whiteTexture);
-        GUI.color = new Color(1f, 1f, 1f, alpha);
-        GUI.Label(rect, _notificationText, _notificationStyle);
-        GUI.color = old;
     }
 }

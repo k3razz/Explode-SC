@@ -58,7 +58,26 @@ public class Plugin : BasePlugin
     
     // Weapon rage toggles
     public static ConfigEntry<bool> CfgWeaponNoSpread;
-    public static ConfigEntry<bool> CfgWeaponMaxPenetration;
+
+    // AntiAim
+    public static ConfigEntry<bool> CfgAntiAimEnabled;
+    public static ConfigEntry<string> CfgAntiAimPitch;
+    public static ConfigEntry<string> CfgAntiAimYaw;
+
+    // Third person
+    public static ConfigEntry<bool> CfgThirdPersonEnabled;
+    public static ConfigEntry<float> CfgThirdPersonDistance;
+    public static ConfigEntry<string> CfgThirdPersonKey;
+    public static ConfigEntry<bool> CfgThirdPersonToggleMode;
+
+    // Ragebot
+    public static ConfigEntry<bool> CfgRageBotEnabled;
+    public static ConfigEntry<bool> CfgRageBotSilentAim;
+    public static ConfigEntry<bool> CfgRageBotAutoShoot;
+    public static ConfigEntry<bool> CfgRageBotAutoWall;
+    public static ConfigEntry<float> CfgRageBotFov;
+    public static ConfigEntry<string> CfgRageBotKey;
+    public static ConfigEntry<bool> CfgRageBotToggleMode;
 
     public override void Load()
     {
@@ -112,7 +131,23 @@ public class Plugin : BasePlugin
             CfgBunnyhopMultiplier = ConfigFile.Bind("Movement", "BunnyhopMultiplier", 2f, "Native bhop boost multiplier (2x-5x).");
             
             CfgWeaponNoSpread = ConfigFile.Bind("Rage", "NoSpread", false);
-            CfgWeaponMaxPenetration = ConfigFile.Bind("Rage", "MaxPenetration", false);
+
+            CfgAntiAimEnabled = ConfigFile.Bind("AntiAim", "Enabled", false);
+            CfgAntiAimPitch = ConfigFile.Bind("AntiAim", "Pitch", "None");
+            CfgAntiAimYaw = ConfigFile.Bind("AntiAim", "Yaw", "None");
+
+            CfgThirdPersonEnabled = ConfigFile.Bind("ThirdPerson", "Enabled", false);
+            CfgThirdPersonDistance = ConfigFile.Bind("ThirdPerson", "Distance", 2.5f);
+            CfgThirdPersonKey = ConfigFile.Bind("ThirdPerson", "Key", "None");
+            CfgThirdPersonToggleMode = ConfigFile.Bind("ThirdPerson", "ToggleMode", false);
+
+            CfgRageBotEnabled = ConfigFile.Bind("RageBot", "Enabled", false);
+            CfgRageBotSilentAim = ConfigFile.Bind("RageBot", "SilentAim", true);
+            CfgRageBotAutoShoot = ConfigFile.Bind("RageBot", "AutoShoot", true);
+            CfgRageBotAutoWall = ConfigFile.Bind("RageBot", "AutoWall", false);
+            CfgRageBotFov = ConfigFile.Bind("RageBot", "Fov", 180f);
+            CfgRageBotKey = ConfigFile.Bind("RageBot", "Key", "None");
+            CfgRageBotToggleMode = ConfigFile.Bind("RageBot", "ToggleMode", false);
 
             TeamFilter.ShowTr = CfgShowTr.Value;
             TeamFilter.ShowCt = CfgShowCt.Value;

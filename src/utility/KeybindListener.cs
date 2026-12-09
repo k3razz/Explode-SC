@@ -66,7 +66,7 @@ public class KeybindListener : MonoBehaviour
                 return;
             }
 
-            if (kb.insertKey.wasPressedThisFrame && !KeybindState.Capturing)
+            if (kb.insertKey.wasPressedThisFrame && !KeybindState.IsCapturing)
             {
                 KeybindState.MenuOpen = !KeybindState.MenuOpen;
                 UiState.MenuVisible = KeybindState.MenuOpen;
@@ -79,34 +79,38 @@ public class KeybindListener : MonoBehaviour
                 // Если меню закрывается — MenuSection просто остается как есть
             }
 
-            if (KeybindState.Capturing) { HandleCapture(); return; }
+            if (KeybindState.IsCapturing) { HandleCapture(); return; }
 
-            if (KeybindState.AimbotKey == KeyCode.None)
-            {
-                KeybindState.AimbotActive = false;
-                return;
-            }
-
-            bool kd, kdDown;
-            GetKeyState(KeybindState.AimbotKey, out kd, out kdDown);
-
-            if (KeybindState.ToggleMode)
-            {
-                if (kdDown) KeybindState.AimbotActive = !KeybindState.AimbotActive;
-            }
-            else
-            {
-                KeybindState.AimbotActive = kd;
-            }
+            UpdateBind(KeybindState.Aimbot);
+            UpdateBind(KeybindState.ThirdPerson);
+            UpdateBind(KeybindState.RageBot);
 
             _dbgTimer += Time.deltaTime;
             if (_dbgTimer >= 1f)
             {
                 _dbgTimer = 0f;
-                Plugin.LogSource?.LogInfo($"[KB] key={KeybindState.AimbotKey} active={KeybindState.AimbotActive} capturing={KeybindState.Capturing} toggle={KeybindState.ToggleMode} kd={kd} kdDown={kdDown}");
+                Plugin.LogSource?.LogInfo($"[KB] aim={KeybindState.Aimbot.Key}/{KeybindState.Aimbot.Active} tp={KeybindState.ThirdPerson.Key}/{KeybindState.ThirdPerson.Active} rage={KeybindState.RageBot.Key}/{KeybindState.RageBot.Active}");
             }
         }
         catch (Exception e) { Debug.LogError($"[KB] EX: {e.Message}"); }
+    }
+
+    private void UpdateBind(ModuleBind bind)
+    {
+        if (bind == null) return;
+        if (bind.Key == KeyCode.None) { bind.Active = false; return; }
+
+        bool kd, kdDown;
+        GetKeyState(bind.Key, out kd, out kdDown);
+
+        if (bind.ToggleMode)
+        {
+            if (kdDown) bind.Active = !bind.Active;
+        }
+        else
+        {
+            bind.Active = kd;
+        }
     }
 
     private void GetKeyState(KeyCode kc, out bool pressed, out bool pressedThisFrame)
@@ -156,9 +160,7 @@ public class KeybindListener : MonoBehaviour
 
         if (kb != null && kb.escapeKey.wasPressedThisFrame)
         {
-            KeybindState.AimbotKey = KeybindState.CapturingBackup;
-            KeybindState.Capturing = false;
-            KeybindState.AimbotActive = false;
+            KeybindState.Capturing = BindTarget.None;
             return;
         }
 
@@ -193,10 +195,16 @@ public class KeybindListener : MonoBehaviour
 
     private void SetBind(KeyCode kc)
     {
-        KeybindState.AimbotKey = kc;
-        KeybindState.Capturing = false;
-        KeybindState.AimbotActive = false;
+        BindTarget target = KeybindState.Capturing;
+        ModuleBind bind = KeybindState.GetBind(target);
+        if (bind != null)
+        {
+            bind.Key = kc;
+            bind.Active = false;
+            KeybindState.SaveKey(target, kc);
+        }
+
+        KeybindState.Capturing = BindTarget.None;
         _waitingForRelease = true;
-        if (Plugin.CfgAimbotKey != null) Plugin.CfgAimbotKey.Value = kc.ToString();
     }
 }

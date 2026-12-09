@@ -82,9 +82,9 @@ public partial class EspBehaviour : MonoBehaviour
             if (Enum.TryParse(Plugin.CfgAimbotBone.Value, out AimBone bone)) AimbotModule.Bone = bone;
             else AimbotModule.Bone = AimBone.Neck;
 
-            KeybindState.ToggleMode = Plugin.CfgAimbotToggleMode.Value;
-            if (Enum.TryParse(Plugin.CfgAimbotKey.Value, out KeyCode kc)) KeybindState.AimbotKey = kc;
-            else KeybindState.AimbotKey = KeyCode.Mouse0;
+            KeybindState.Aimbot.ToggleMode = Plugin.CfgAimbotToggleMode.Value;
+            if (Enum.TryParse(Plugin.CfgAimbotKey.Value, out KeyCode kc)) KeybindState.Aimbot.Key = kc;
+            else KeybindState.Aimbot.Key = KeyCode.Mouse0;
 
             WatermarkModule.Enabled = Plugin.CfgWatermarkEnabled.Value;
             WatermarkModule.Position = new Vector2(Plugin.CfgWatermarkX.Value, Plugin.CfgWatermarkY.Value);
@@ -99,10 +99,27 @@ public partial class EspBehaviour : MonoBehaviour
 
             BunnyhopModule.Enabled = Plugin.CfgBunnyhopEnabled.Value;
             BunnyhopModule.Multiplier = Plugin.CfgBunnyhopMultiplier.Value;
-            
-            WeaponCheats.Initialize(
-                Plugin.CfgWeaponNoSpread.Value,
-                Plugin.CfgWeaponMaxPenetration.Value);
+
+            AntiAimModule.Enabled = Plugin.CfgAntiAimEnabled.Value;
+            if (Enum.TryParse(Plugin.CfgAntiAimPitch.Value, out AntiAimPitch ap)) AntiAimModule.Pitch = ap;
+            if (Enum.TryParse(Plugin.CfgAntiAimYaw.Value, out AntiAimYaw ay)) AntiAimModule.Yaw = ay;
+
+            ThirdPersonModule.Enabled = Plugin.CfgThirdPersonEnabled.Value;
+            ThirdPersonModule.Distance = Plugin.CfgThirdPersonDistance.Value;
+            if (Enum.TryParse(Plugin.CfgThirdPersonKey.Value, out KeyCode tpKey)) KeybindState.ThirdPerson.Key = tpKey;
+            KeybindState.ThirdPerson.ToggleMode = Plugin.CfgThirdPersonToggleMode.Value;
+
+            RageBotModule.Enabled = Plugin.CfgRageBotEnabled.Value;
+            RageBotModule.SilentAim = Plugin.CfgRageBotSilentAim.Value;
+            RageBotModule.AutoShoot = Plugin.CfgRageBotAutoShoot.Value;
+            RageBotModule.AutoWall = Plugin.CfgRageBotAutoWall.Value;
+            RageBotModule.Fov = Plugin.CfgRageBotFov.Value;
+            if (Enum.TryParse(Plugin.CfgRageBotKey.Value, out KeyCode rbKey)) KeybindState.RageBot.Key = rbKey;
+            KeybindState.RageBot.ToggleMode = Plugin.CfgRageBotToggleMode.Value;
+
+            WeaponCheats.Initialize(Plugin.CfgWeaponNoSpread.Value);
+
+            HitNotifyModule.Initialize();
 
             if (!KeybindState.IntroPlayed)
             {
@@ -131,6 +148,10 @@ public partial class EspBehaviour : MonoBehaviour
         try { if (_whiteTex != null) Destroy(_whiteTex); } catch { }
         BunnyhopModule.Clear();
         WeaponCheats.Clear();
+        AntiAimModule.Reset();
+        ThirdPersonModule.Reset();
+        RageBotModule.Reset();
+        HitNotifyModule.Dispose();
         if (Instance == this) Instance = null;
     }
 
@@ -176,6 +197,10 @@ public partial class EspBehaviour : MonoBehaviour
                     _localTeam = -1;
                     _cachedPm = null;
                     WeaponCheats.OnSceneChanged();
+                    AntiAimModule.Reset();
+                    ThirdPersonModule.Reset();
+                    RageBotModule.Reset();
+                    HitNotifyModule.Reset();
                     Plugin.LogSource?.LogInfo($"[ESP] Scene changed to '{currentScene}', localTeam reset.");
                 }
             }
@@ -229,7 +254,7 @@ public partial class EspBehaviour : MonoBehaviour
                 {
                     AimbotModule.Update(_cam, _localTeam, EspModule.TrackedDict);
 
-                    if (KeybindState.AimbotActive && AimbotModule.HasTarget)
+                    if (KeybindState.Aimbot.Active && AimbotModule.HasTarget)
                     {
                         var cur = AimbotModule.CurrentTarget;
                         if (!AimbotModule.AimOnTeammates && cur != null && _localTeam > 0 && cur.Team > 0 && cur.Team == _localTeam)
@@ -267,6 +292,15 @@ public partial class EspBehaviour : MonoBehaviour
             var localPlayer = pm != null ? ReadLocalPlayerFromPm(pm) : null;
             BunnyhopModule.Update(localPlayer);
             WeaponCheats.Update(localPlayer);
+
+            AntiAimModule.Update(localPlayer);
+            ThirdPersonModule.Update(localPlayer);
+
+            if (_cam == null) _cam = Camera.main;
+            if (_cam != null)
+                RageBotModule.Update(_cam, _localTeam, EspModule.TrackedDict, localPlayer);
+            else
+                RageBotModule.Reset();
         }
         catch (Exception e) { LogThrottled("aim_ex", $"[ESP] LateUpdate EX: {e.Message}", true); }
     }
@@ -391,7 +425,7 @@ public partial class EspBehaviour : MonoBehaviour
                 Watermark.DrawText();
                 BindListRenderer.Draw();
                 BombStatusRenderer.Draw();
-                WeaponCheats.DrawNotification(_whiteTex);
+                HitNotification.Draw(_whiteTex);
             }
 
             if (isMouse)
@@ -424,7 +458,7 @@ public partial class EspBehaviour : MonoBehaviour
             {
                 UpdateLocalTeam();
                 string holderInfo = _mainCameraHolder == null ? "null" : _mainCameraHolder.name;
-                Plugin.LogSource?.LogInfo($"[ESP] Watchdog #{_watchdogTicks}: tracked={EspModule.TrackedDict.Count}, localTeam={_localTeam}, aimlock={AimbotModule.Enabled}, active={KeybindState.AimbotActive}, hasTarget={AimbotModule.HasTarget}, holder={holderInfo}");
+                Plugin.LogSource?.LogInfo($"[ESP] Watchdog #{_watchdogTicks}: tracked={EspModule.TrackedDict.Count}, localTeam={_localTeam}, aimlock={AimbotModule.Enabled}, active={KeybindState.Aimbot.Active}, hasTarget={AimbotModule.HasTarget}, holder={holderInfo}");
             }
         }
         catch (Exception e) { Plugin.LogSource?.LogError($"[ESP] Watchdog EX: {e}"); }

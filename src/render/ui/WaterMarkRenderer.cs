@@ -5,99 +5,105 @@ namespace MyDynamicESP;
 
 public static class Watermark
 {
-    private const float Height = 30f;
-    private const float HorizontalPadding = 12f;
-    private const float Radius = 7f;
+    private const float Height = 26f;
+    private const float HorizontalPadding = 14f;
 
-    private static readonly Color Background = new Color32(0x16, 0x17, 0x1B, 238);
-    private static readonly Color Border = new Color32(0x32, 0x33, 0x39, 255);
-    private static readonly Color Accent = new Color32(0xFF, 0x8C, 0x1A, 255);
-    private static readonly Color TextColor = new Color32(0xE8, 0xE8, 0xEA, 255);
-    private static readonly Color Muted = new Color32(0xA0, 0xA1, 0xA8, 255);
-
-    public static bool ShowFps = true;
-    public static bool ShowTime = false;
-    public static bool ShowDate = false;
-    public static bool ShowSession = false;
+    private static readonly Color Background = new Color32(0x00, 0x00, 0x00, 235);
+    private static readonly Color TextColor = new Color32(0xFF, 0xFF, 0xFF, 255);
+    private static readonly Color32 GradientColor = new Color32(0x2E, 0x7D, 0xFF, 255);
 
     private static GUIStyle _style;
-    private static float _fps = 60f;
-    private static string _display = "explode  •  beta  •  60 FPS";
-    private static float _lastRefresh = -1f;
+    private static Texture2D _gradient;
+    private static string _display = "Explode | BETA";
     private static float _width = 190f;
 
     private static void EnsureStyle()
     {
         if (_style != null) return;
-        _style = new GUIStyle()
+        _style = new GUIStyle
         {
-            alignment = TextAnchor.MiddleLeft,
-            fontSize = 12,
-            fontStyle = FontStyle.Normal,
+            alignment = TextAnchor.MiddleCenter,
+            fontSize = 13,
+            fontStyle = FontStyle.Bold,
+            richText = false,
             wordWrap = false,
-            clipping = TextClipping.Clip
+            clipping = TextClipping.Overflow
         };
+        _style.normal.textColor = Color.white;
+        _width = _style.CalcSize(new GUIContent(_display)).x + HorizontalPadding * 2f;
     }
 
-    private static void Refresh()
+    private static void EnsureGradient()
     {
-        EnsureStyle();
-        if (Time.unscaledTime - _lastRefresh < 0.2f) return;
-        _lastRefresh = Time.unscaledTime;
+        if (_gradient != null) return;
 
-        if (Time.unscaledDeltaTime > 0f)
-            _fps = Mathf.Lerp(_fps, 1f / Time.unscaledDeltaTime, 0.35f);
-
-        var parts = new System.Collections.Generic.List<string> { "explode", "beta" };
-        if (ShowFps) parts.Add($"{Mathf.RoundToInt(_fps)} FPS");
-        if (ShowTime) parts.Add(DateTime.Now.ToString("HH:mm:ss"));
-        if (ShowDate) parts.Add(DateTime.Now.ToString("dd.MM.yyyy"));
-        if (ShowSession)
+        const int width = 256;
+        _gradient = new Texture2D(width, 1, TextureFormat.RGBA32, false)
         {
-            var elapsed = TimeSpan.FromSeconds(Mathf.Max(0f, Time.realtimeSinceStartup));
-            parts.Add($"Session {elapsed:hh\\:mm\\:ss}");
+            hideFlags = HideFlags.HideAndDontSave,
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp
+        };
+
+        var px = new Color32[width];
+        float half = (width - 1) * 0.5f;
+        for (int x = 0; x < width; x++)
+        {
+            float t = Mathf.Abs(x - half) / half;
+            float alpha = Mathf.Pow(1f - Mathf.Clamp01(t), 1.8f);
+            px[x] = new Color32(GradientColor.r, GradientColor.g, GradientColor.b, (byte)(alpha * 255f));
         }
-        _display = string.Join("  •  ", parts);
-        _width = _style.CalcSize(new GUIContent(_display)).x + HorizontalPadding * 2f;
+
+        _gradient.SetPixels32(px);
+        _gradient.Apply();
     }
 
     public static Rect GetRect()
     {
-        Refresh();
+        EnsureStyle();
+
         Vector2 position = WatermarkModule.Position;
         float x = Mathf.Clamp(position.x - _width * 0.5f, 0f, Mathf.Max(0f, Screen.width - _width));
         float y = Mathf.Clamp(position.y - Height * 0.5f, 0f, Mathf.Max(0f, Screen.height - Height));
         return new Rect(x, y, _width, Height);
     }
 
+    private static bool IsVisible => WatermarkModule.Enabled && UiState.HudWatermark;
+
     public static void DrawBackground(Texture2D whiteTex)
     {
-        if (!WatermarkModule.Enabled || Event.current.type != EventType.Repaint) return;
+        if (!IsVisible || Event.current == null || Event.current.type != EventType.Repaint) return;
 
         Rect rect = GetRect();
-        MenuRenderer.DrawRect(new Rect(rect.x - 1f, rect.y - 1f, rect.width + 2f, rect.height + 2f), Border, Radius + 1f);
-        MenuRenderer.DrawRect(rect, Background, Radius);
-        MenuRenderer.DrawRect(new Rect(rect.x + 9f, rect.y + 9f, 3f, rect.height - 18f), Accent, 1.5f);
+
+        // Square panel, no rounded corners.
+        MenuRenderer.DrawRect(rect, Background);
+
+        // Blue gradient pinned to the bottom edge, fading out towards the sides.
+        EnsureGradient();
+        if (_gradient != null)
+        {
+            GUI.color = Color.white;
+            GUI.DrawTexture(new Rect(rect.x, rect.yMax - 5f, rect.width, 5f), _gradient);
+            GUI.color = Color.white;
+        }
     }
 
     public static void DrawText()
     {
-        if (!WatermarkModule.Enabled || Event.current.type != EventType.Repaint) return;
+        if (!IsVisible || Event.current == null || Event.current.type != EventType.Repaint) return;
 
-        Refresh();
-        Rect rect = GetRect();
         EnsureStyle();
+        Rect rect = GetRect();
 
-        GUI.color = Muted;
         GUI.color = TextColor;
-        GUI.Label(new Rect(rect.x + HorizontalPadding + 4f, rect.y,
-            rect.width - HorizontalPadding * 2f, rect.height), _display, _style);
+        GUI.Label(rect, _display, _style);
         GUI.color = Color.white;
     }
 
     public static void HandleDrag()
     {
-        if (!WatermarkModule.Enabled) return;
+        if (!IsVisible) return;
         Event e = Event.current;
         if (e == null) return;
 

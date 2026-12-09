@@ -20,7 +20,7 @@ public static class MenuRenderer
     private const float Pad = 10f;
     private const float SidebarDividerX = 104f;
     private const float ContentX = 118f;
-    private const int SectionCount = 5;
+    private const int SectionCount = 6;
 
     private const string HeaderTitle = "<color=#FF8C1A>E</color>xplode";
 
@@ -401,6 +401,8 @@ public static class MenuRenderer
         tabY += 36f;
         if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "Legit", 1)) SetSection(1);
         tabY += 36f;
+        if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "AntiAim", 2)) SetSection(2);
+        tabY += 36f;
         if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "Movement", 3)) SetSection(3);
         tabY += 36f;
         if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "Rage", 4)) SetSection(4);
@@ -408,7 +410,7 @@ public static class MenuRenderer
         tabY += 8f;
         Text(new Rect(tabX + 8f, tabY, TabWidth, 18f), "Overlay", _sLeft, ColTextDim);
         tabY += 22f;
-        if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "HUD", 2)) SetSection(2);
+        if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "HUD", 5)) SetSection(5);
 
         DrawRect(new Rect(SidebarDividerX, HeaderH + Pad, 1f, BaseHeight - HeaderH - Pad * 2f), ColLine);
 
@@ -554,9 +556,10 @@ public static class MenuRenderer
         {
             case 0: DrawEspBlock(); break;
             case 1: DrawAimBlock(); break;
-            case 2: DrawHudBlock(); break;
+            case 2: DrawAntiAimBlock(); break;
             case 3: DrawBunnyhopBlock(); break;
             case 4: DrawRageBlock(); break;
+            case 5: DrawHudBlock(); break;
         }
 
         _contentH[section] = _y - top + 8f;
@@ -614,6 +617,25 @@ public static class MenuRenderer
         ToggleRow("Show T", ref TeamFilter.ShowTr);
         ToggleRow("Show CT", ref TeamFilter.ShowCt);
 
+        Space(10f);
+        BlockTitle("THIRD PERSON");
+
+        bool tpEnabled = ThirdPersonModule.Enabled;
+        ToggleRow("Third Person", ref tpEnabled);
+        if (tpEnabled != ThirdPersonModule.Enabled)
+        {
+            ThirdPersonModule.Enabled = tpEnabled;
+            if (Plugin.CfgThirdPersonEnabled != null) Plugin.CfgThirdPersonEnabled.Value = tpEnabled;
+        }
+
+        float dist = ThirdPersonModule.Distance;
+        bool distDone = Slider("TP Distance", ref dist, 0.5f, 8f, "F1", "m", 0.1f);
+        if (!Mathf.Approximately(dist, ThirdPersonModule.Distance)) ThirdPersonModule.Distance = dist;
+        if (distDone && Plugin.CfgThirdPersonDistance != null) Plugin.CfgThirdPersonDistance.Value = ThirdPersonModule.Distance;
+
+        Space(4f);
+        BindModeRow(BindTarget.ThirdPerson);
+        BindRow("Bind", BindTarget.ThirdPerson);
     }
 
     private static void DrawBonePicker()
@@ -692,31 +714,8 @@ public static class MenuRenderer
 
         DrawBonePicker();
 
-        int modeIdx = KeybindState.ToggleMode ? 1 : 0;
-        Dropdown("Mode", ModeNames, modeIdx, (i) =>
-        {
-            KeybindState.ToggleMode = i == 1;
-            Plugin.CfgAimbotToggleMode.Value = KeybindState.ToggleMode;
-        });
-
-        Rect r = Next(30f);
-        Text(new Rect(r.x + 8f, r.y, r.width / 2f, r.height), "Bind", _sLeft, ColText);
-        Rect b2 = new Rect(r.xMax - 8f - 150f, r.y + 3f, 150f, 24f);
-        bool cap = KeybindState.Capturing;
-        string keyName = cap ? "Press key... (Esc)" : KeybindState.AimbotKey.ToString();
-        if (Button(b2, keyName, cap))
-        {
-            if (!KeybindState.Capturing)
-            {
-                KeybindState.CapturingBackup = KeybindState.AimbotKey;
-                KeybindState.Capturing = true;
-            }
-            else
-            {
-                KeybindState.AimbotKey = KeybindState.CapturingBackup;
-                KeybindState.Capturing = false;
-            }
-        }
+        BindModeRow(BindTarget.Aimbot);
+        BindRow("Bind", BindTarget.Aimbot);
     }
 
     private static void DrawBunnyhopBlock()
@@ -757,18 +756,62 @@ public static class MenuRenderer
         if (noSpread != WeaponCheats.NoSpread)
             WeaponCheats.SetNoSpread(noSpread);
 
-        bool maxPenetration = WeaponCheats.MaxPenetration;
-        ToggleRow("Max Penetration", ref maxPenetration);
-        if (maxPenetration != WeaponCheats.MaxPenetration)
-            WeaponCheats.SetMaxPenetration(maxPenetration);
-
-        Space(12f);
         Text(new Rect(_ix + 8f, _y, _iw - 16f, 22f),
              "NoSpread removes bullet dispersion.", _sLeft, ColTextDim);
-        _y += 20f;
-        Text(new Rect(_ix + 8f, _y, _iw - 16f, 22f),
-             "Max Penetration lets rounds pass through map geometry.", _sLeft, ColTextDim);
-        _y += 26f;
+        _y += 24f;
+
+        Space(12f);
+        BlockTitle("RAGEBOT");
+
+        bool rbEnabled = RageBotModule.Enabled;
+        ToggleRow("Enabled", ref rbEnabled);
+        if (rbEnabled != RageBotModule.Enabled)
+        {
+            RageBotModule.Enabled = rbEnabled;
+            if (Plugin.CfgRageBotEnabled != null) Plugin.CfgRageBotEnabled.Value = rbEnabled;
+            if (!rbEnabled) RageBotModule.Reset();
+        }
+
+        bool silent = RageBotModule.SilentAim;
+        ToggleRow("Silent Aim", ref silent);
+        if (silent != RageBotModule.SilentAim)
+        {
+            RageBotModule.SilentAim = silent;
+            if (Plugin.CfgRageBotSilentAim != null) Plugin.CfgRageBotSilentAim.Value = silent;
+        }
+
+        bool autoShoot = RageBotModule.AutoShoot;
+        ToggleRow("Auto Shoot", ref autoShoot);
+        if (autoShoot != RageBotModule.AutoShoot)
+        {
+            RageBotModule.AutoShoot = autoShoot;
+            if (Plugin.CfgRageBotAutoShoot != null) Plugin.CfgRageBotAutoShoot.Value = autoShoot;
+        }
+
+        bool autoWall = RageBotModule.AutoWall;
+        ToggleRow("Auto Wall", ref autoWall);
+        if (autoWall != RageBotModule.AutoWall)
+        {
+            RageBotModule.AutoWall = autoWall;
+            if (Plugin.CfgRageBotAutoWall != null) Plugin.CfgRageBotAutoWall.Value = autoWall;
+        }
+
+        Space(6f);
+
+        float fov = RageBotModule.Fov;
+        bool fovDone = Slider("FOV", ref fov, 1f, 360f, "F0", "°", 1f);
+        if (!Mathf.Approximately(fov, RageBotModule.Fov)) RageBotModule.Fov = fov;
+        if (fovDone && Plugin.CfgRageBotFov != null) Plugin.CfgRageBotFov.Value = RageBotModule.Fov;
+
+        Space(2f);
+        BindModeRow(BindTarget.RageBot);
+        BindRow("Bind", BindTarget.RageBot);
+
+        Space(6f);
+        Text(new Rect(_ix + 8f, _y, _iw - 16f, 42f),
+             "Silent Aim redirects shots without moving the view. Auto Wall fires through geometry when the current weapon can penetrate.",
+             _sLeft, ColTextDim);
+        _y += 44f;
     }
 
     private static void DrawHudBlock()
@@ -779,12 +822,6 @@ public static class MenuRenderer
         ToggleRow("Show Bomb Status", ref BombStatusRenderer.Enabled);
 
         Space(8f);
-        BlockTitle("Watermark");
-        ToggleRow("WM FPS", ref Watermark.ShowFps);
-        ToggleRow("WM Time", ref Watermark.ShowTime);
-        ToggleRow("WM Date", ref Watermark.ShowDate);
-        ToggleRow("WM Session", ref Watermark.ShowSession);
-        Space(4f);
 
         float cur = Mathf.Clamp(UiState.MenuScale, MinScale, MaxScale);
         Dropdown("Menu size", new[] { "25%", "50%", "75%", "100%", "125%", "150%", "200%" },
@@ -795,6 +832,79 @@ public static class MenuRenderer
                 UiState.MenuScale = vals[i];
                 Plugin.CfgMenuScale.Value = UiState.MenuScale;
             });
+    }
+
+    private static void DrawAntiAimBlock()
+    {
+        BlockTitle("ANTI-AIM");
+
+        bool enabled = AntiAimModule.Enabled;
+        ToggleRow("Enabled", ref enabled);
+        if (enabled != AntiAimModule.Enabled)
+        {
+            AntiAimModule.Enabled = enabled;
+            if (Plugin.CfgAntiAimEnabled != null) Plugin.CfgAntiAimEnabled.Value = enabled;
+            if (!enabled) AntiAimModule.Reset();
+        }
+
+        Space(6f);
+
+        Dropdown("Pitch", new[] { "None", "Up", "Down" }, (int)AntiAimModule.Pitch, (i) =>
+        {
+            AntiAimModule.Pitch = (AntiAimPitch)i;
+            if (Plugin.CfgAntiAimPitch != null) Plugin.CfgAntiAimPitch.Value = AntiAimModule.Pitch.ToString();
+        });
+
+        Dropdown("Yaw", new[] { "None", "Back", "Forward", "Left", "Right" }, (int)AntiAimModule.Yaw, (i) =>
+        {
+            AntiAimModule.Yaw = (AntiAimYaw)i;
+            if (Plugin.CfgAntiAimYaw != null) Plugin.CfgAntiAimYaw.Value = AntiAimModule.Yaw.ToString();
+        });
+
+        Space(8f);
+        Text(new Rect(_ix + 8f, _y, _iw - 16f, 48f),
+             "Pitch tilts the sent view angle up or down. Yaw rotates the look direction while the local camera keeps the real aim.",
+             _sLeft, ColTextDim);
+        _y += 50f;
+    }
+
+    private static void BindModeRow(BindTarget target)
+    {
+        ModuleBind bind = KeybindState.GetBind(target);
+        if (bind == null) return;
+
+        int modeIdx = bind.ToggleMode ? 1 : 0;
+        Dropdown("Mode", ModeNames, modeIdx, (i) =>
+        {
+            bind.ToggleMode = i == 1;
+            bind.Active = false;
+            KeybindState.SaveToggleMode(target, bind.ToggleMode);
+        });
+    }
+
+    private static void BindRow(string label, BindTarget target)
+    {
+        ModuleBind bind = KeybindState.GetBind(target);
+        if (bind == null) return;
+
+        Rect r = Next(30f);
+        Text(new Rect(r.x + 8f, r.y, r.width / 2f, r.height), label, _sLeft, ColText);
+        Rect b2 = new Rect(r.xMax - 8f - 150f, r.y + 3f, 150f, 24f);
+
+        bool cap = KeybindState.Capturing == target;
+        string keyName = cap ? "Press key... (Esc)" : bind.Key.ToString();
+        if (Button(b2, keyName, cap))
+        {
+            if (cap)
+            {
+                KeybindState.Capturing = BindTarget.None;
+            }
+            else
+            {
+                KeybindState.CapturingBackup = bind.Key;
+                KeybindState.Capturing = target;
+            }
+        }
     }
 
     private static Rect Next(float h, float gap = 0f)

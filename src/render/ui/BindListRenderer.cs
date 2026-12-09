@@ -52,12 +52,18 @@ public static class BindListRenderer
     private static List<(string module, string mode, string bind)> GetRows()
     {
         var rows = new List<(string, string, string)>();
-        if (AimbotModule.Enabled && KeybindState.AimbotActive)
-        {
-            string mode = KeybindState.ToggleMode ? "Toggle" : "Hold";
-            rows.Add(("AimLock", mode, KeybindState.AimbotKey.ToString()));
-        }
+        AddRow(rows, "AimLock", AimbotModule.Enabled, KeybindState.Aimbot);
+        AddRow(rows, "ThirdPerson", ThirdPersonModule.Enabled, KeybindState.ThirdPerson);
+        AddRow(rows, "RageBot", RageBotModule.Enabled, KeybindState.RageBot);
         return rows;
+    }
+
+    private static void AddRow(List<(string, string, string)> rows, string name, bool moduleEnabled, ModuleBind bind)
+    {
+        if (bind == null || !moduleEnabled) return;
+        if (bind.Key == KeyCode.None || !bind.Active) return;
+        string mode = bind.ToggleMode ? "Toggle" : "Hold";
+        rows.Add((name, mode, bind.Key.ToString()));
     }
 
     public static Rect GetRect()
