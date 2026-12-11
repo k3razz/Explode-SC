@@ -728,25 +728,30 @@ public static class MenuRenderer
         // identity matrix so it appears directly under its module instead of
         // being transformed a second time by the menu scale matrix.
         Matrix4x4 oldMatrix = GUI.matrix;
+        bool prevInput = _inputOk;
         GUI.matrix = Matrix4x4.identity;
+        _inputOk = true;
         try
         {
             Rect btn = _dropdownBtnRect;
 
             float itemH = 22f;
-            float listH = _dropdownOptions.Length * itemH + 4f;
+            float fullListH = _dropdownOptions.Length * itemH + 4f;
+            float listH = Mathf.Min(fullListH, Mathf.Max(24f, Screen.height - 8f));
 
             float x = Mathf.Clamp(btn.x, 4f, Mathf.Max(4f, Screen.width - btn.width - 4f));
-            float y = btn.yMax + 2f;
-            if (y + listH > Screen.height - 4f)
-                y = Mathf.Max(4f, btn.y - listH - 2f);
+            float belowY = btn.yMax + 2f;
+            float aboveY = btn.y - listH - 2f;
+            float y = belowY + listH <= Screen.height - 4f ? belowY : aboveY;
+            y = Mathf.Clamp(y, 4f, Mathf.Max(4f, Screen.height - listH - 4f));
 
             Rect listRect = new Rect(x, y, btn.width, listH);
 
             DrawRect(listRect, ColBlockBg, 6f);
             DrawOutline(listRect, ColBlockBorder, 6f);
 
-            for (int i = 0; i < _dropdownOptions.Length; i++)
+            int visibleCount = Mathf.Min(_dropdownOptions.Length, Mathf.Max(1, Mathf.FloorToInt((listH - 4f) / itemH)));
+            for (int i = 0; i < visibleCount; i++)
             {
                 Rect item = new Rect(listRect.x + 2f, listRect.y + 2f + i * itemH, listRect.width - 4f, itemH);
                 bool hover = Hover(item);
@@ -766,6 +771,7 @@ public static class MenuRenderer
         finally
         {
             GUI.matrix = oldMatrix;
+            _inputOk = prevInput;
         }
     }
 
