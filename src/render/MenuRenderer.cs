@@ -1377,6 +1377,10 @@ public static class MenuRenderer
                     {
                         ShowToast("Enter a valid name");
                     }
+                    else if (ConfigManager.Exists(name))
+                    {
+                        ShowToast("A config with that name already exists");
+                    }
                     else if (ConfigManager.Save(name))
                     {
                         _selectedConfig = name;
