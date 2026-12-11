@@ -324,7 +324,7 @@ public partial class EspBehaviour
                     {
                         Transform = tr,
                         IsBot = isBot,
-                        Team = team,
+                        Team = TeamFilter.Apply(team),
                         Name = name,
                         BipedMap = biped,
                         Id = id,

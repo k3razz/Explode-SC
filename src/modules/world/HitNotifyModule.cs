@@ -22,6 +22,7 @@ public static class HitNotifyModule
     private const int CONTROLLER_EDQ = 0x38;
 
     private const int CGB_POSITION = 0x10;
+    private const int CGB_TOTAL_DAMAGE = 0x2C;
     private const int CGB_HITS = 0x38;
 
     private const int ARRAY_LENGTH = 0x18;
@@ -69,41 +70,50 @@ public static class HitNotifyModule
 
         try
         {
-            Type type = FindTypeByName("HitMarkerView");
-            if (type == null)
-            {
-                Plugin.LogSource?.LogInfo("[Hit] HitMarkerView not found, notifications disabled");
-                return;
-            }
-
-            MethodInfo target = null;
-            foreach (var m in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
-            {
-                if (m.Name == "pey" && m.GetParameters().Length == 1)
-                {
-                    target = m;
-                    break;
-                }
-            }
-
-            if (target == null)
-            {
-                Plugin.LogSource?.LogInfo("[Hit] HitMarkerView.pey not found, notifications disabled");
-                return;
-            }
-
-            MethodInfo postfix = typeof(HitNotifyModule).GetMethod(
-                nameof(OnHitPostfix), BindingFlags.Static | BindingFlags.NonPublic);
-
             _harmony = new Harmony("com.you.dynamicesp.hitnotify");
-            _harmony.Patch(target, postfix: new HarmonyMethod(postfix));
-            _installed = true;
-            Plugin.LogSource?.LogInfo("[Hit] Hit notification hook installed");
+
+            // Outgoing hits (our damage) are only used to keep the enemy health
+            // bars up to date - they are never shown in the feed.
+            Type outgoing = FindTypeByName("HitMarkerView");
+            MethodInfo outgoingTarget = FindSingleArgMethod(outgoing, "pey");
+            if (outgoingTarget != null)
+            {
+                MethodInfo postfix = typeof(HitNotifyModule).GetMethod(
+                    nameof(OnHitPostfix), BindingFlags.Static | BindingFlags.NonPublic);
+                _harmony.Patch(outgoingTarget, postfix: new HarmonyMethod(postfix));
+                Plugin.LogSource?.LogInfo("[Hit] outgoing health tracker installed");
+            }
+
+            // Incoming damage HUD (HitIndicatorView) is the real local-player
+            // damage tracker. Everything logged from here is damage WE took.
+            Type incoming = FindTypeByName("HitIndicatorView");
+            MethodInfo incomingTarget = FindSingleArgMethod(incoming, "bdvh");
+            if (incomingTarget != null)
+            {
+                MethodInfo postfix = typeof(HitNotifyModule).GetMethod(
+                    nameof(OnIncomingPostfix), BindingFlags.Static | BindingFlags.NonPublic);
+                _harmony.Patch(incomingTarget, postfix: new HarmonyMethod(postfix));
+                Plugin.LogSource?.LogInfo("[Hit] incoming damage tracker installed");
+            }
+
+            _installed = outgoingTarget != null || incomingTarget != null;
+            if (!_installed)
+                Plugin.LogSource?.LogInfo("[Hit] damage hooks not found, notifications disabled");
         }
         catch (Exception e)
         {
             Plugin.LogSource?.LogError($"[Hit] Hook failed: {e.Message}");
         }
+    }
+
+    private static MethodInfo FindSingleArgMethod(Type type, string name)
+    {
+        if (type == null) return null;
+        foreach (var m in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance))
+        {
+            if (m.Name == name && m.GetParameters().Length == 1) return m;
+        }
+        return null;
     }
 
     public static void Reset()
@@ -141,11 +151,8 @@ public static class HitNotifyModule
             }
 
             int damage = Marshal.ReadInt32(ptr, BBR_DAMAGE);
-            int flags = Marshal.ReadInt16(ptr, BBR_FLAGS);
-            bool headshot = (flags & 1) != 0;
 
             IntPtr hitInfo = Marshal.ReadIntPtr(ptr, BBR_HITINFO);
-            int bone = ReadBone(hitInfo);
             if (damage <= 0) damage = SumHitDamage(hitInfo);
             if (damage < 0) damage = 0;
 
@@ -164,13 +171,43 @@ public static class HitNotifyModule
                 remaining = Mathf.Max(0f, 100f - damage);
             }
 
-            string part = BodyPartName(bone, headshot);
-            string text = $"Hit in {part} for {damage} damage ({Mathf.RoundToInt(remaining)} health remaining)";
-            HitNotification.Push(text, headshot);
+            // Do not log damage we deal. This hook exists only to keep the ESP
+            // health bars accurate for the enemies we hit.
         }
         catch (Exception e)
         {
             Plugin.LogSource?.LogDebug($"[Hit] postfix failed: {e.Message}");
+        }
+    }
+
+    // Incoming damage: HitIndicatorView.bdvh(cgb) is only raised for the local
+    // player taking damage, which is exactly what the damage tracker should log.
+    private static void OnIncomingPostfix(object[] __args)
+    {
+        try
+        {
+            if (__args == null || __args.Length == 0) return;
+            if (!(__args[0] is Il2CppObjectBase result)) return;
+
+            IntPtr ptr = result.Pointer;
+            if (ptr == IntPtr.Zero) return;
+
+            int bone = ReadBone(ptr);
+            int damage = SumHitDamage(ptr);
+            if (damage <= 0)
+            {
+                try { damage = Marshal.ReadInt32(ptr, CGB_TOTAL_DAMAGE); } catch { damage = 0; }
+            }
+
+            if (damage <= 0 || damage > 1000) return;
+
+            bool headshot = bone == 0 || bone == 1;
+            string part = BodyPartName(bone, headshot);
+            HitNotification.Push($"Took {damage} damage in {part}", headshot);
+        }
+        catch (Exception e)
+        {
+            Plugin.LogSource?.LogDebug($"[Hit] incoming postfix failed: {e.Message}");
         }
     }
 

@@ -70,60 +70,11 @@ public partial class EspBehaviour : MonoBehaviour
             enabled = true;
             gameObject.SetActive(true);
 
-            EspModule.BoxesEnabled = Plugin.CfgEspBoxes.Value;
-            EspModule.NamesEnabled = Plugin.CfgEspNames.Value;
-            EspModule.DistanceEnabled = Plugin.CfgEspDistance.Value;
-            EspModule.HealthEnabled = Plugin.CfgEspHealth.Value;
-            EspModule.WeaponsEnabled = Plugin.CfgEspWeapons.Value;
-            EspModule.BoxColor = EspModule.ParseColor(Plugin.CfgEspBoxColor.Value, EspModule.BoxColor);
-            EspModule.BoxFill = EspModule.ParseColor(Plugin.CfgEspBoxFill.Value, EspModule.BoxFill);
-            EspModule.BoxOutline = EspModule.ParseColor(Plugin.CfgEspBoxOutline.Value, EspModule.BoxOutline);
-
-            AimbotModule.Enabled = Plugin.CfgAimbotEnabled.Value;
-            AimbotModule.Fov = Plugin.CfgAimbotFov.Value;
-            AimbotModule.DrawFovCircle = Plugin.CfgAimbotDrawFov.Value;
-            AimbotModule.Sensitivity = Plugin.CfgAimbotSensitivity.Value;
-            AimbotModule.AimOnTeammates = Plugin.CfgAimbotAimOnTeammates.Value;
-            if (Enum.TryParse(Plugin.CfgAimbotBone.Value, out AimBone bone)) AimbotModule.Bone = bone;
-            else AimbotModule.Bone = AimBone.Neck;
-
-            KeybindState.Aimbot.ToggleMode = Plugin.CfgAimbotToggleMode.Value;
-            if (Enum.TryParse(Plugin.CfgAimbotKey.Value, out KeyCode kc)) KeybindState.Aimbot.Key = kc;
-            else KeybindState.Aimbot.Key = KeyCode.Mouse0;
-
-            WatermarkModule.Enabled = Plugin.CfgWatermarkEnabled.Value;
-            WatermarkModule.Position = new Vector2(Plugin.CfgWatermarkX.Value, Plugin.CfgWatermarkY.Value);
-
-            BindListState.Enabled = Plugin.CfgShowBindList.Value;
-            BindListState.Position = new Vector2(Plugin.CfgBindListX.Value, Plugin.CfgBindListY.Value);
-            BombStatusRenderer.Enabled = Plugin.CfgShowBombStatus.Value;
-            BombStatusRenderer.Position = new Vector2(Plugin.CfgBombStatusX.Value, Plugin.CfgBombStatusY.Value);
-
-            UiState.MenuScale = Mathf.Clamp(Plugin.CfgMenuScale.Value, MenuRenderer.MinScale, MenuRenderer.MaxScale);
-            UiState.HudWatermark = Plugin.CfgHudWatermark.Value;
-
-            BunnyhopModule.Enabled = Plugin.CfgBunnyhopEnabled.Value;
-            BunnyhopModule.Multiplier = Plugin.CfgBunnyhopMultiplier.Value;
-
-            AntiAimModule.Enabled = Plugin.CfgAntiAimEnabled.Value;
-            if (Enum.TryParse(Plugin.CfgAntiAimPitch.Value, out AntiAimPitch ap)) AntiAimModule.Pitch = ap;
-            if (Enum.TryParse(Plugin.CfgAntiAimYaw.Value, out AntiAimYaw ay)) AntiAimModule.Yaw = ay;
-
-            ThirdPersonModule.Enabled = Plugin.CfgThirdPersonEnabled.Value;
-            ThirdPersonModule.Distance = Plugin.CfgThirdPersonDistance.Value;
-            if (Enum.TryParse(Plugin.CfgThirdPersonKey.Value, out KeyCode tpKey)) KeybindState.ThirdPerson.Key = tpKey;
-            KeybindState.ThirdPerson.ToggleMode = Plugin.CfgThirdPersonToggleMode.Value;
-
-            RageBotModule.Enabled = Plugin.CfgRageBotEnabled.Value;
-            RageBotModule.SilentAim = Plugin.CfgRageBotSilentAim.Value;
-            RageBotModule.AutoShoot = Plugin.CfgRageBotAutoShoot.Value;
-            RageBotModule.AutoWall = Plugin.CfgRageBotAutoWall.Value;
-            RageBotModule.Fov = Plugin.CfgRageBotFov.Value;
-            if (Enum.TryParse(Plugin.CfgRageBotKey.Value, out KeyCode rbKey)) KeybindState.RageBot.Key = rbKey;
-            KeybindState.RageBot.ToggleMode = Plugin.CfgRageBotToggleMode.Value;
+            Plugin.ApplyRuntimeConfig();
 
             WeaponCheats.Initialize(Plugin.CfgWeaponNoSpread.Value);
 
+            SoundEspModule.Initialize();
             HitNotifyModule.Initialize();
             RageBotModule.Initialize();
             InputBlocker.Install();
@@ -156,10 +107,12 @@ public partial class EspBehaviour : MonoBehaviour
         BunnyhopModule.Clear();
         WeaponCheats.Clear();
         AntiAimModule.Reset();
+        AntiAimNetwork.Dispose();
         ThirdPersonModule.Reset();
         RageBotModule.Reset();
         RageBotModule.Dispose();
         HitNotifyModule.Dispose();
+        SoundEspModule.Dispose();
         InputBlocker.Uninstall();
         if (Instance == this) Instance = null;
     }
@@ -172,6 +125,7 @@ public partial class EspBehaviour : MonoBehaviour
 
             WatermarkModule.Update();
             BombEspModule.Update();
+            SoundEspModule.Update();
 
             if (KeybindState.IntroActive && !KeybindState.IntroDone)
             {
@@ -363,7 +317,12 @@ public partial class EspBehaviour : MonoBehaviour
             if (isRepaint)
             {
                 if (!UiState.MenuVisible)
+                {
+                    MenuRenderer.ResetOverlays();
                     EspModule.Draw(_whiteTex, _cam);
+                    ChamsModule.Draw(_whiteTex, _cam, _localTeam);
+                    SoundEspModule.Draw(_cam);
+                }
 
                 MenuRenderer.DrawFovCircle();
                 Watermark.DrawBackground(_whiteTex);

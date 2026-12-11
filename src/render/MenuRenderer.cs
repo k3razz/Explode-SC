@@ -10,45 +10,54 @@ public static class MenuRenderer
     public const float TabWidth = 94f;
     public const float Radius = 10f;
 
-    public const float BaseWidth = 540f;
-    public const float BaseHeight = 380f;
+    public const float BaseWidth = 580f;
+    public const float BaseHeight = 440f;
     public const float MinScale = 0.25f;
     public const float MaxScale = 2f;
 
     public const float IntroDuration = 3.3f;
 
-    private const float HeaderH = 36f;
-    private const float Pad = 10f;
-    private const float SidebarDividerX = 104f;
-    private const float ContentX = 118f;
+    private const float HeaderH = 86f;
+    private const float NavH = 46f;
+    private const float Pad = 12f;
+    private const float ContentLeft = 16f;
+    private const float ContentTop = HeaderH + 6f;
     private const int SectionCount = 6;
 
-    private const string HeaderTitle = "<color=#FF8C1A>E</color>xplode";
+    private const string HeaderTitle = "Explode";
 
-    public static readonly Color ColPanelBg = new Color32(0x14, 0x15, 0x19, 255);
-    public static readonly Color ColTabActive = new Color32(0x29, 0x2A, 0x30, 255);
-    public static readonly Color ColDivider = new Color32(0x70, 0x72, 0x7A, 255);
-    public static readonly Color ColBlockBg = new Color32(0x1B, 0x1C, 0x21, 255);
-    public static readonly Color ColBlockBorder = new Color32(0x2B, 0x2C, 0x32, 255);
-    public static readonly Color ColText = new Color32(0xE4, 0xE4, 0xE7, 255);
-    public static readonly Color ColTextDim = new Color32(0x8A, 0x8B, 0x92, 255);
-    public static readonly Color ColToggleTrack = new Color32(0x35, 0x36, 0x3D, 255);
+    // Bankroll palette, with the purple accent swapped for blue.
+    public static readonly Color ColPanelBg = new Color32(0x09, 0x09, 0x09, 255);
+    public static readonly Color ColTabActive = new Color32(0x12, 0x10, 0x14, 255);
+    public static readonly Color ColDivider = new Color32(0x4E, 0x4A, 0x5A, 255);
+    public static readonly Color ColBlockBg = new Color32(0x0D, 0x0D, 0x0F, 255);
+    public static readonly Color ColBlockBorder = new Color32(0x34, 0x31, 0x3C, 255);
+    public static readonly Color ColText = new Color32(0xCD, 0xCA, 0xD7, 255);
+    public static readonly Color ColTextDim = new Color32(0x7A, 0x77, 0x88, 255);
+    public static readonly Color ColToggleTrack = new Color32(0x1A, 0x18, 0x1E, 255);
     public static readonly Color ColToggleKnob = new Color32(0xFB, 0xFB, 0xFB, 255);
-    public static readonly Color ColAccent = new Color32(0xFF, 0x8C, 0x1A, 255);
+    public static readonly Color ColAccent = new Color32(0x2E, 0x7D, 0xFF, 255);
     public static readonly Color ColOrange = new Color32(0xFF, 0x8C, 0x1A, 255);
+    private static readonly Color32 HeaderGradientColor = new Color32(0x2E, 0x7D, 0xFF, 255);
 
-    private static readonly Color ColLine = new Color(0.72f, 0.72f, 0.76f, 0.10f);
-    private static readonly Color ColButtonHover = new Color32(0x36, 0x37, 0x3E, 255);
+    private static readonly Color ColLine = new Color(0.55f, 0.53f, 0.62f, 0.14f);
+    private static readonly Color ColButtonHover = new Color32(0x2A, 0x28, 0x32, 255);
 
     private static readonly string[] ModeNames = { "Hold", "Toggle" };
+    private static readonly string[] AntiAimModeNames = { "Static", "Spin", "Jitter", "Random" };
 
     private static Texture2D _white, _circle, _ring;
     private static readonly Dictionary<int, GUIStyle> _fillStyles = new();
     private static readonly Dictionary<int, GUIStyle> _outlineStyles = new();
     private static readonly Dictionary<int, float> _anim = new();
+    // Unique id for the row being laid out this frame. Animations keyed only by
+    // label collide when a section contains several "Enabled" toggles, which
+    // made their knobs fight each other and appear stuck.
+    private static int _rowSeq;
 
     private static Font _font;
-    private static GUIStyle _sLeft, _sRight, _sCenter, _sTitle, _sBold, _sIntro;
+    private static GUIStyle _sLeft, _sRight, _sCenter, _sTitle, _sBold, _sIntro, _sNav, _sHeader;
+    private static Texture2D _headerGradient;
 
     private static float _alpha = 1f;
     private static float _drawScale = 1f;
@@ -68,6 +77,45 @@ public static class MenuRenderer
     private static string[] _dropdownOptions;
     private static int _dropdownSelected;
     private static Action<int> _dropdownCallback;
+
+    private enum ColorTarget
+    {
+        None, Box, Fill, Outline,
+        ChamsTeamVisible, ChamsEnemyVisible, ChamsTeamNonVisible, ChamsEnemyNonVisible,
+        SoundEsp
+    }
+
+    private const float PickerWidth = 264f;
+    private const float PickerHeight = 276f;
+
+    private static ColorTarget _pickerOpen = ColorTarget.None;
+    private static Color _pickerColor = Color.white;
+    private static Vector2 _pickerPos;
+    private static bool _pickerPosSet;
+    private static bool _pickerDragging;
+    private static Vector2 _pickerDragOffset;
+
+    private enum ModalKind { None, Create, Import }
+    private static ModalKind _modal = ModalKind.None;
+    private static string _modalText = "";
+    private static bool _modalFocus;
+    private static string _selectedConfig = "";
+    private static List<string> _configCache;
+    private static float _configCacheTime;
+    private static string _toast = "";
+    private static float _toastUntil;
+
+    private static GUIStyle _sInput;
+
+    public static Texture2D CircleTexture
+    {
+        get { EnsureTextures(); return _circle; }
+    }
+
+    public static Texture2D RingTexture
+    {
+        get { EnsureTextures(); return _ring; }
+    }
 
     public static void EnsureTextures()
     {
@@ -94,6 +142,37 @@ public static class MenuRenderer
         _sTitle = MakeStyle(TextAnchor.MiddleLeft, 15, FontStyle.Bold, true);
         _sBold = MakeStyle(TextAnchor.MiddleCenter, 14, FontStyle.Bold, true);
         _sIntro = MakeStyle(TextAnchor.MiddleLeft, 80, FontStyle.Bold, false);
+        _sNav = MakeStyle(TextAnchor.MiddleCenter, 15, FontStyle.Bold, false);
+        _sHeader = MakeStyle(TextAnchor.MiddleCenter, 24, FontStyle.Bold, false);
+
+        _sInput = MakeStyle(TextAnchor.MiddleLeft, 14, FontStyle.Normal, false);
+        _sInput.padding = new RectOffset(8, 8, 4, 4);
+        _sInput.clipping = TextClipping.Clip;
+    }
+
+    private static void EnsureHeaderGradient()
+    {
+        if (_headerGradient != null) return;
+
+        const int width = 256;
+        _headerGradient = new Texture2D(width, 1, TextureFormat.RGBA32, false)
+        {
+            hideFlags = HideFlags.HideAndDontSave,
+            filterMode = FilterMode.Bilinear,
+            wrapMode = TextureWrapMode.Clamp
+        };
+
+        var px = new Color32[width];
+        float half = (width - 1) * 0.5f;
+        for (int x = 0; x < width; x++)
+        {
+            float t = Mathf.Abs(x - half) / half;
+            float alpha = Mathf.Pow(1f - Mathf.Clamp01(t), 1.8f);
+            px[x] = new Color32(HeaderGradientColor.r, HeaderGradientColor.g,
+                                HeaderGradientColor.b, (byte)(alpha * 255f));
+        }
+        _headerGradient.SetPixels32(px);
+        _headerGradient.Apply();
     }
 
     private static GUIStyle MakeStyle(TextAnchor anchor, int size, FontStyle fs, bool rich)
@@ -178,6 +257,10 @@ public static class MenuRenderer
     private static float Smooth01(float t) { t = Mathf.Clamp01(t); return t * t * (3f - 2f * t); }
     private static float EaseOut(float t) { t = Mathf.Clamp01(t); return 1f - (1f - t) * (1f - t) * (1f - t); }
     private static int Key(string s, int salt) => s.GetHashCode() * 397 ^ (UiState.MenuSection * 7919 + salt);
+
+    // Row-ordered key: unique per ToggleRow call within the current section,
+    // independent of the label text.
+    private static int RowKey(int id, int salt) => (id * 397) ^ (UiState.MenuSection * 7919 + salt + 104729);
 
     private static float Anim(int key, float target, float speed)
     {
@@ -348,6 +431,8 @@ public static class MenuRenderer
         EnsureTextures();
         EnsureStyles();
 
+        UiState.TextInputActive = _modal != ModalKind.None;
+
         int fr = Time.frameCount;
         if (e.type == EventType.Repaint)
         {
@@ -373,7 +458,9 @@ public static class MenuRenderer
         float k = Mathf.Lerp(0.95f, 1f, eo);
         _drawScale = s * k;
         _alpha = eo;
-        _inputOk = true;
+        // While a popup window is open the menu behind it is inert, so clicks
+        // go to the popup instead of the module rows.
+        _inputOk = _pickerOpen == ColorTarget.None && _modal == ModalKind.None;
 
         Matrix4x4 oldMatrix = GUI.matrix;
         Vector2 c = panelRect.center;
@@ -392,36 +479,31 @@ public static class MenuRenderer
         DrawRect(panel, ColPanelBg, Radius);
         DrawOutline(panel, ColBlockBorder, Radius);
 
-        Text(new Rect(16f, 0f, 220f, HeaderH), HeaderTitle, _sTitle, Color.white);
+        // Header: centered "Explode" with a watermark-style gradient underneath.
+        EnsureHeaderGradient();
+        Text(new Rect(0f, 16f, BaseWidth, 34f), HeaderTitle, _sHeader, Color.white);
+        if (_headerGradient != null)
+        {
+            GUI.color = Color.white;
+            GUI.DrawTexture(new Rect(BaseWidth * 0.16f, 58f, BaseWidth * 0.68f, 3f), _headerGradient);
+            GUI.color = Color.white;
+        }
         DrawRect(new Rect(Pad, HeaderH, BaseWidth - Pad * 2f, 1f), ColLine);
 
-        float tabX = 8f;
-        float tabY = HeaderH + 10f;
-
-        Text(new Rect(tabX + 8f, tabY, TabWidth, 18f), "Main", _sLeft, ColTextDim);
-        tabY += 22f;
-        if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "Visuals", 0)) SetSection(0);
-        tabY += 36f;
-        if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "Legit", 1)) SetSection(1);
-        tabY += 36f;
-        if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "AntiAim", 2)) SetSection(2);
-        tabY += 36f;
-        if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "Movement", 3)) SetSection(3);
-        tabY += 36f;
-        if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "Rage", 4)) SetSection(4);
-        tabY += 36f;
-        tabY += 8f;
-        Text(new Rect(tabX + 8f, tabY, TabWidth, 18f), "Overlay", _sLeft, ColTextDim);
-        tabY += 22f;
-        if (SectionButton(new Rect(tabX, tabY, TabWidth, 32f), "HUD", 5)) SetSection(5);
-
-        DrawRect(new Rect(SidebarDividerX, HeaderH + Pad, 1f, BaseHeight - HeaderH - Pad * 2f), ColLine);
-
-        float cy = HeaderH + Pad;
-        Rect view = new Rect(ContentX, cy, BaseWidth - ContentX - Pad, BaseHeight - cy - Pad);
+        // Content between the header and the bottom navigation.
+        float viewX = ContentLeft;
+        float viewY = ContentTop;
+        float viewW = BaseWidth - ContentLeft * 2f;
+        float viewH = BaseHeight - ContentTop - NavH - 6f;
+        Rect view = new Rect(viewX, viewY, viewW, Mathf.Max(40f, viewH));
         DrawScrollable(view, Mathf.Clamp(UiState.MenuSection, 0, SectionCount - 1));
 
+        DrawBottomNav();
+
         DrawDropdownOverlay();
+        DrawColorPickerOverlay();
+        DrawConfigModal();
+        DrawToast();
 
         GUI.matrix = oldMatrix;
         _alpha = 1f;
@@ -436,12 +518,64 @@ public static class MenuRenderer
     {
         UiState.MenuSection = i;
         UiState.MenuScroll = 0f;
+        _openDropdown = -1;
+    }
+
+    private static readonly string[] NavLabels = { "Rage", "Legit", "Movement", "Visuals", "Misc", "HUD" };
+    private static readonly int[] NavSections = { 3, 1, 2, 0, 5, 4 };
+
+    private static void DrawBottomNav()
+    {
+        EnsureStyles();
+
+        float baseY = BaseHeight - NavH + 8f;
+        float h = 30f;
+
+        const string sep = "|";
+        float sepW = _sNav.CalcSize(new GUIContent(sep)).x + 18f;
+
+        float[] widths = new float[NavLabels.Length];
+        float total = 0f;
+        for (int i = 0; i < NavLabels.Length; i++)
+        {
+            widths[i] = _sNav.CalcSize(new GUIContent(NavLabels[i])).x + 22f;
+            total += widths[i];
+            if (i < NavLabels.Length - 1) total += sepW;
+        }
+
+        float x = (BaseWidth - total) * 0.5f;
+        Color sepCol = new Color(0.45f, 0.46f, 0.5f, 1f);
+
+        for (int i = 0; i < NavLabels.Length; i++)
+        {
+            int section = NavSections[i];
+            bool active = UiState.MenuSection == section;
+            Rect r = new Rect(x, baseY, widths[i], h);
+
+            float hover = Anim(7100 + i, Hover(r) ? 1f : 0f, 12f);
+            Color col = active ? ColAccent : Color.Lerp(ColTextDim, Color.white, hover);
+            Text(r, NavLabels[i], _sNav, col);
+            if (Click(r)) SetSection(section);
+
+            x += widths[i];
+            if (i < NavLabels.Length - 1)
+            {
+                Text(new Rect(x, baseY, sepW, h), sep, _sNav, sepCol);
+                x += sepW;
+            }
+        }
     }
 
     private static void HandleDrag(Rect panelRect)
     {
         Event e = Event.current;
         if (e == null) return;
+
+        // Clicks inside the color picker belong to the popup, never to the menu
+        // header drag (the popup can overlap the menu).
+        if (_pickerOpen != ColorTarget.None && e.type == EventType.MouseDown &&
+            PickerWindowRect().Contains(e.mousePosition))
+            return;
 
         if (e.type == EventType.MouseDown && e.button == 0)
         {
@@ -555,14 +689,18 @@ public static class MenuRenderer
         DrawRect(block, ColBlockBg, Radius);
         DrawOutline(block, ColBlockBorder, Radius);
 
+        // Reset the per-section row counter so each ToggleRow gets a stable,
+        // unique animation id even when labels repeat.
+        _rowSeq = 0;
+
         switch (section)
         {
             case 0: DrawEspBlock(); break;
             case 1: DrawAimBlock(); break;
-            case 2: DrawAntiAimBlock(); break;
-            case 3: DrawBunnyhopBlock(); break;
-            case 4: DrawRageBlock(); break;
-            case 5: DrawHudBlock(); break;
+            case 2: DrawBunnyhopBlock(); break;
+            case 3: DrawRageBlock(); break;
+            case 4: DrawHudBlock(); break;
+            case 5: DrawMiscBlock(); break;
         }
 
         _contentH[section] = _y - top + 8f;
@@ -679,15 +817,78 @@ public static class MenuRenderer
         ToggleRow("Show T", ref TeamFilter.ShowTr);
         ToggleRow("Show CT", ref TeamFilter.ShowCt);
 
+        Space(10f);
+        BlockTitle("SOUND ESP");
+
+        bool soundEsp = SoundEspModule.Enabled;
+        ToggleRow("Sound ESP", ref soundEsp);
+        if (soundEsp != SoundEspModule.Enabled)
+        {
+            SoundEspModule.Enabled = soundEsp;
+            if (Plugin.CfgSoundEspEnabled != null) Plugin.CfgSoundEspEnabled.Value = soundEsp;
+        }
+
+        float soundRange = SoundEspModule.Range;
+        bool soundRangeDone = Slider("Range", ref soundRange, 5f, 500f, "F0", "m", 1f);
+        if (!Mathf.Approximately(soundRange, SoundEspModule.Range)) SoundEspModule.Range = soundRange;
+        if (soundRangeDone && Plugin.CfgSoundEspRange != null) Plugin.CfgSoundEspRange.Value = SoundEspModule.Range;
+
+        float soundDur = SoundEspModule.Duration;
+        bool soundDurDone = Slider("Duration", ref soundDur, 0.3f, 8f, "F1", "s", 0.1f);
+        if (!Mathf.Approximately(soundDur, SoundEspModule.Duration)) SoundEspModule.Duration = soundDur;
+        if (soundDurDone && Plugin.CfgSoundEspDuration != null) Plugin.CfgSoundEspDuration.Value = SoundEspModule.Duration;
+
+        ColorRow("Sound Color", SoundEspModule.Color, ColorTarget.SoundEsp);
+
+        Space(10f);
+        BlockTitle("TEAMS");
+
+        bool fixTeams = TeamFilter.FixTeams;
+        ToggleRow("Fix Teams", ref fixTeams);
+        if (fixTeams != TeamFilter.FixTeams)
+        {
+            TeamFilter.FixTeams = fixTeams;
+            if (Plugin.CfgFixTeams != null) Plugin.CfgFixTeams.Value = fixTeams;
+        }
+
         Space(8f);
         BlockTitle("ESP COLORS");
 
-        ColorSliders("Box", EspModule.BoxColor,
-            c => EspModule.BoxColor = c, Plugin.CfgEspBoxColor);
-        ColorSliders("Fill", EspModule.BoxFill,
-            c => EspModule.BoxFill = c, Plugin.CfgEspBoxFill);
-        ColorSliders("Outline", EspModule.BoxOutline,
-            c => EspModule.BoxOutline = c, Plugin.CfgEspBoxOutline);
+        ColorRow("Box", EspModule.BoxColor, ColorTarget.Box);
+        ColorRow("Fill", EspModule.BoxFill, ColorTarget.Fill);
+        ColorRow("Outline", EspModule.BoxOutline, ColorTarget.Outline);
+
+        Space(10f);
+        BlockTitle("CHAMS");
+
+        bool chams = ChamsModule.Enabled;
+        ToggleRow("Enabled", ref chams);
+        if (chams != ChamsModule.Enabled)
+        {
+            ChamsModule.Enabled = chams;
+            if (Plugin.CfgChamsEnabled != null) Plugin.CfgChamsEnabled.Value = chams;
+        }
+
+        bool chamsVis = ChamsModule.Visible;
+        ToggleRow("Visible", ref chamsVis);
+        if (chamsVis != ChamsModule.Visible)
+        {
+            ChamsModule.Visible = chamsVis;
+            if (Plugin.CfgChamsVisible != null) Plugin.CfgChamsVisible.Value = chamsVis;
+        }
+
+        bool chamsNon = ChamsModule.NonVisible;
+        ToggleRow("Non-Visible", ref chamsNon);
+        if (chamsNon != ChamsModule.NonVisible)
+        {
+            ChamsModule.NonVisible = chamsNon;
+            if (Plugin.CfgChamsNonVisible != null) Plugin.CfgChamsNonVisible.Value = chamsNon;
+        }
+
+        ColorRow("Team Visible", ChamsModule.TeamVisible, ColorTarget.ChamsTeamVisible);
+        ColorRow("Enemy Visible", ChamsModule.EnemyVisible, ColorTarget.ChamsEnemyVisible);
+        ColorRow("Team Hidden", ChamsModule.TeamNonVisible, ColorTarget.ChamsTeamNonVisible);
+        ColorRow("Enemy Hidden", ChamsModule.EnemyNonVisible, ColorTarget.ChamsEnemyNonVisible);
 
         Space(10f);
         BlockTitle("THIRD PERSON");
@@ -828,10 +1029,6 @@ public static class MenuRenderer
         if (noSpread != WeaponCheats.NoSpread)
             WeaponCheats.SetNoSpread(noSpread);
 
-        Text(new Rect(_ix + 8f, _y, _iw - 16f, 22f),
-             "NoSpread removes bullet dispersion.", _sLeft, ColTextDim);
-        _y += 24f;
-
         Space(12f);
         BlockTitle("RAGEBOT");
 
@@ -879,11 +1076,365 @@ public static class MenuRenderer
         BindModeRow(BindTarget.RageBot);
         BindRow("Bind", BindTarget.RageBot);
 
-        Space(6f);
-        Text(new Rect(_ix + 8f, _y, _iw - 16f, 42f),
-             "Silent Aim redirects shots without moving the view. Auto Wall fires through geometry when the current weapon can penetrate.",
+        Space(12f);
+        BlockTitle("ANTI-AIM");
+
+        bool aaEnabled = AntiAimModule.Enabled;
+        ToggleRow("Enabled", ref aaEnabled);
+        if (aaEnabled != AntiAimModule.Enabled)
+        {
+            AntiAimModule.Enabled = aaEnabled;
+            if (Plugin.CfgAntiAimEnabled != null) Plugin.CfgAntiAimEnabled.Value = aaEnabled;
+            if (!aaEnabled) AntiAimModule.Reset();
+        }
+
+        Space(4f);
+
+        bool aaNetwork = AntiAimModule.Network;
+        ToggleRow("Network (desync)", ref aaNetwork);
+        if (aaNetwork != AntiAimModule.Network)
+        {
+            AntiAimModule.Network = aaNetwork;
+            if (Plugin.CfgAntiAimNetwork != null) Plugin.CfgAntiAimNetwork.Value = aaNetwork;
+        }
+
+        bool aaLocal = AntiAimModule.Local;
+        ToggleRow("Show Locally", ref aaLocal);
+        if (aaLocal != AntiAimModule.Local)
+        {
+            AntiAimModule.Local = aaLocal;
+            if (Plugin.CfgAntiAimLocal != null) Plugin.CfgAntiAimLocal.Value = aaLocal;
+            if (!aaLocal) AntiAimModule.Reset();
+        }
+
+        Space(4f);
+
+        int aaMode = Mathf.Clamp((int)AntiAimModule.Mode, 0, AntiAimModeNames.Length - 1);
+        Dropdown("Mode", AntiAimModeNames, aaMode, (i) =>
+        {
+            AntiAimModule.Mode = (AntiAimMode)i;
+            if (Plugin.CfgAntiAimMode != null) Plugin.CfgAntiAimMode.Value = ((AntiAimMode)i).ToString();
+        });
+
+        if (AntiAimModule.Mode != AntiAimMode.Static)
+        {
+            float speed = AntiAimModule.SpinSpeed;
+            bool speedDone = Slider("Spin Speed", ref speed, 10f, 1440f, "F0", "°/s", 5f);
+            if (!Mathf.Approximately(speed, AntiAimModule.SpinSpeed)) AntiAimModule.SpinSpeed = speed;
+            if (speedDone && Plugin.CfgAntiAimSpeed != null) Plugin.CfgAntiAimSpeed.Value = AntiAimModule.SpinSpeed;
+        }
+
+        Space(4f);
+
+        float pitch = AntiAimModule.Pitch;
+        bool pitchDone = Slider("Pitch", ref pitch, -89f, 89f, "F0", "°", 1f);
+        if (!Mathf.Approximately(pitch, AntiAimModule.Pitch)) AntiAimModule.Pitch = pitch;
+        if (pitchDone && Plugin.CfgAntiAimPitch != null) Plugin.CfgAntiAimPitch.Value = AntiAimModule.Pitch;
+
+        float yaw = AntiAimModule.Yaw;
+        bool yawDone = Slider("Yaw", ref yaw, -180f, 180f, "F0", "°", 1f);
+        if (!Mathf.Approximately(yaw, AntiAimModule.Yaw)) AntiAimModule.Yaw = yaw;
+        if (yawDone && Plugin.CfgAntiAimYaw != null) Plugin.CfgAntiAimYaw.Value = AntiAimModule.Yaw;
+    }
+
+    private static List<string> GetConfigs()
+    {
+        float now = Time.unscaledTime;
+        if (_configCache == null || now - _configCacheTime > 1f)
+        {
+            _configCache = ConfigManager.List();
+            _configCacheTime = now;
+        }
+        return _configCache;
+    }
+
+    private static void InvalidateConfigs()
+    {
+        _configCache = null;
+        _configCacheTime = 0f;
+    }
+
+    private static void ShowToast(string message)
+    {
+        _toast = message ?? "";
+        _toastUntil = Time.unscaledTime + 2.8f;
+    }
+
+    private static void DrawMiscBlock()
+    {
+        BlockTitle("CONFIGS");
+
+        List<string> configs = GetConfigs();
+        if (configs.Count == 0)
+        {
+            Text(new Rect(_ix + 8f, _y, _iw - 16f, 24f), "No configs yet", _sLeft, ColTextDim);
+            _y += 30f;
+        }
+        else
+        {
+            if (string.IsNullOrEmpty(_selectedConfig) || !configs.Contains(_selectedConfig))
+                _selectedConfig = configs[0];
+
+            for (int i = 0; i < configs.Count; i++)
+            {
+                string name = configs[i];
+                Rect r = Next(27f);
+                bool selected = string.Equals(name, _selectedConfig, StringComparison.OrdinalIgnoreCase);
+                float hover = Anim(name.GetHashCode() ^ 0x51, Hover(r) ? 1f : 0f, 12f);
+
+                if (selected)
+                {
+                    DrawRect(r, new Color(ColAccent.r, ColAccent.g, ColAccent.b, 0.20f), 6f);
+                    DrawRect(new Rect(r.x + 3f, r.y + 7f, 3f, r.height - 14f), ColAccent, 1.5f);
+                }
+                else if (hover > 0.01f)
+                {
+                    DrawRect(r, new Color(1f, 1f, 1f, 0.05f * hover), 6f);
+                }
+
+                Text(new Rect(r.x + 12f, r.y, r.width - 20f, r.height), name, _sLeft,
+                     selected ? Color.white : Color.Lerp(ColText, Color.white, hover));
+
+                if (Click(r)) _selectedConfig = name;
+            }
+        }
+
+        Space(8f);
+
+        Rect actions1 = Next(32f);
+        float halfW = (actions1.width - 8f) * 0.5f;
+        Rect load = new Rect(actions1.x, actions1.y, halfW, 28f);
+        Rect save = new Rect(actions1.x + halfW + 8f, actions1.y, halfW, 28f);
+
+        if (Button(load, "Load", false))
+        {
+            if (string.IsNullOrEmpty(_selectedConfig)) ShowToast("Select a config first");
+            else if (ConfigManager.Load(_selectedConfig)) ShowToast("Loaded " + _selectedConfig);
+            else ShowToast("Could not load config");
+        }
+        if (Button(save, "Save", false))
+        {
+            if (string.IsNullOrEmpty(_selectedConfig)) ShowToast("Select a config first");
+            else if (ConfigManager.Save(_selectedConfig)) { InvalidateConfigs(); ShowToast("Saved " + _selectedConfig); }
+            else ShowToast("Could not save config");
+        }
+
+        Rect actions2 = Next(32f);
+        Rect share = new Rect(actions2.x, actions2.y, halfW, 28f);
+        Rect delete = new Rect(actions2.x + halfW + 8f, actions2.y, halfW, 28f);
+
+        if (Button(share, "Share", false))
+        {
+            string code = ConfigManager.CreateShareCode();
+            if (!string.IsNullOrEmpty(code))
+            {
+                try { GUIUtility.systemCopyBuffer = code; } catch { }
+                ShowToast("Share code copied to clipboard");
+            }
+            else ShowToast("Could not create share code");
+        }
+        if (Button(delete, "Delete", false))
+        {
+            if (!string.IsNullOrEmpty(_selectedConfig) && ConfigManager.Delete(_selectedConfig))
+            {
+                ShowToast("Deleted " + _selectedConfig);
+                _selectedConfig = "";
+                InvalidateConfigs();
+            }
+        }
+
+        Space(8f);
+
+        if (Button(Next(32f), "+ Create config", false))
+            OpenModal(ModalKind.Create);
+
+        if (Button(Next(32f), "Import from code", false))
+            OpenModal(ModalKind.Import);
+
+        Space(10f);
+        BlockTitle("ABOUT CONFIGS");
+        Text(new Rect(_ix + 8f, _y, _iw - 16f, 70f),
+             "Create saves the current settings under a name. Click a config, then Load/Save to switch. Share copies a compact code to the clipboard; Import applies a pasted code and adds it to the list.",
              _sLeft, ColTextDim);
-        _y += 44f;
+        _y += 78f;
+    }
+
+    private static string TailToken(string code)
+    {
+        if (string.IsNullOrEmpty(code)) return "1";
+        string s = code.Trim();
+        int cut = Mathf.Max(0, s.Length - 6);
+        s = s.Substring(cut);
+        var sb = new System.Text.StringBuilder();
+        for (int i = 0; i < s.Length; i++)
+        {
+            char c = s[i];
+            if (char.IsLetterOrDigit(c)) sb.Append(c);
+        }
+        return sb.Length == 0 ? "1" : sb.ToString();
+    }
+
+    private static void OpenModal(ModalKind kind)
+    {
+        _modal = kind;
+        _modalText = "";
+        _modalFocus = true;
+        _openDropdown = -1;
+    }
+
+    private static void CloseModal()
+    {
+        _modal = ModalKind.None;
+        _modalText = "";
+        _modalFocus = false;
+    }
+
+    private static void DrawConfigModal()
+    {
+        if (_modal == ModalKind.None) return;
+
+        Event e = Event.current;
+        if (e == null) return;
+
+        Matrix4x4 oldMatrix = GUI.matrix;
+        float prevAlpha = _alpha;
+        bool prevInput = _inputOk;
+        GUI.matrix = Matrix4x4.identity;
+        _alpha = 1f;
+        _inputOk = true;
+
+        try
+        {
+            float w = 390f, h = 162f;
+            float x = (Screen.width - w) * 0.5f;
+            float y = (Screen.height - h) * 0.5f;
+
+            // Dim the world/menu behind the modal.
+            DrawRect(new Rect(0f, 0f, Screen.width, Screen.height), new Color(0f, 0f, 0f, 0.35f), 0f);
+
+            Rect win = new Rect(x, y, w, h);
+            for (int i = 0; i < 3; i++)
+            {
+                float gl = 3f + i * 3f;
+                DrawRect(new Rect(x - gl, y - gl + 3f, w + gl * 2f, h + gl * 2f),
+                         new Color(0f, 0f, 0f, 0.12f - i * 0.03f), Radius + gl);
+            }
+
+            DrawRect(win, ColPanelBg, Radius);
+            DrawOutline(win, ColBlockBorder, Radius);
+            DrawRect(new Rect(x, y, w, 30f), ColTabActive, Radius);
+            DrawRect(new Rect(x, y + 20f, w, 10f), ColTabActive);
+
+            string title = _modal == ModalKind.Create ? "Create config" : "Import config";
+            Text(new Rect(x + 14f, y, w - 28f, 30f), title, _sLeft, Color.white);
+
+            Text(new Rect(x + 16f, y + 34f, w - 32f, 16f),
+                 _modal == ModalKind.Create ? "Config name" : "Paste share code",
+                 _sLeft, ColTextDim);
+
+            Rect input = new Rect(x + 16f, y + 52f, w - 32f, 30f);
+            DrawRect(input, ColToggleTrack, 5f);
+            DrawOutline(input, ColBlockBorder, 5f);
+            GUI.SetNextControlName("ExplodeModalInput");
+            _modalText = GUI.TextField(input, _modalText ?? "", 200, _sInput);
+            if (_modalFocus)
+            {
+                GUI.FocusControl("ExplodeModalInput");
+                _modalFocus = false;
+            }
+
+            bool confirm = false;
+            bool cancel = false;
+
+            Rect cancelBtn = new Rect(x + w - 16f - 100f, y + h - 46f, 100f, 30f);
+            Rect okBtn = new Rect(cancelBtn.x - 10f - 116f, y + h - 46f, 116f, 30f);
+
+            if (Button(cancelBtn, "Cancel", false)) cancel = true;
+            if (Button(okBtn, _modal == ModalKind.Create ? "Create" : "Import", true)) confirm = true;
+
+            if (e.type == EventType.KeyDown)
+            {
+                if (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter) confirm = true;
+                else if (e.keyCode == KeyCode.Escape) cancel = true;
+            }
+
+            if (cancel)
+            {
+                CloseModal();
+            }
+            else if (confirm)
+            {
+                if (_modal == ModalKind.Create)
+                {
+                    string name = ConfigManager.Sanitize(_modalText);
+                    if (string.IsNullOrEmpty(name))
+                    {
+                        ShowToast("Enter a valid name");
+                    }
+                    else if (ConfigManager.Save(name))
+                    {
+                        _selectedConfig = name;
+                        InvalidateConfigs();
+                        ShowToast("Created " + name);
+                        CloseModal();
+                    }
+                    else ShowToast("Could not create config");
+                }
+                else
+                {
+                    string code = _modalText;
+                    if (ConfigManager.ImportShareCode(code))
+                    {
+                        // Add the imported state to the config list as well.
+                        string baseName = "Imported_" + TailToken(code);
+                        string name = ConfigManager.Sanitize(baseName);
+                        int n = 1;
+                        while (ConfigManager.Exists(name))
+                            name = ConfigManager.Sanitize(baseName + "_" + (++n));
+
+                        if (ConfigManager.Save(name)) _selectedConfig = name;
+                        InvalidateConfigs();
+                        ShowToast("Config imported");
+                        CloseModal();
+                    }
+                    else ShowToast("Invalid share code");
+                }
+            }
+
+            // The modal owns all mouse input while it is open.
+            if ((e.type == EventType.MouseDown || e.type == EventType.MouseUp ||
+                 e.type == EventType.MouseDrag) && win.Contains(e.mousePosition))
+                e.Use();
+        }
+        finally
+        {
+            GUI.matrix = oldMatrix;
+            _alpha = prevAlpha;
+            _inputOk = prevInput;
+        }
+    }
+
+    private static void DrawToast()
+    {
+        if (string.IsNullOrEmpty(_toast) || Time.unscaledTime > _toastUntil) return;
+        if (!IsRepaint()) return;
+
+        Matrix4x4 oldMatrix = GUI.matrix;
+        GUI.matrix = Matrix4x4.identity;
+        try
+        {
+            float w = 320f, h = 30f;
+            float x = (Screen.width - w) * 0.5f;
+            float y = Screen.height - 92f;
+            Rect r = new Rect(x, y, w, h);
+            DrawRect(r, new Color(0.04f, 0.04f, 0.05f, 0.90f), 7f);
+            DrawOutline(r, ColAccent, 7f);
+            Text(r, _toast, _sCenter, Color.white);
+        }
+        finally
+        {
+            GUI.matrix = oldMatrix;
+        }
     }
 
     private static void DrawHudBlock()
@@ -904,40 +1455,6 @@ public static class MenuRenderer
                 UiState.MenuScale = vals[i];
                 Plugin.CfgMenuScale.Value = UiState.MenuScale;
             });
-    }
-
-    private static void DrawAntiAimBlock()
-    {
-        BlockTitle("ANTI-AIM");
-
-        bool enabled = AntiAimModule.Enabled;
-        ToggleRow("Enabled", ref enabled);
-        if (enabled != AntiAimModule.Enabled)
-        {
-            AntiAimModule.Enabled = enabled;
-            if (Plugin.CfgAntiAimEnabled != null) Plugin.CfgAntiAimEnabled.Value = enabled;
-            if (!enabled) AntiAimModule.Reset();
-        }
-
-        Space(6f);
-
-        Dropdown("Pitch", new[] { "None", "Up", "Down" }, (int)AntiAimModule.Pitch, (i) =>
-        {
-            AntiAimModule.Pitch = (AntiAimPitch)i;
-            if (Plugin.CfgAntiAimPitch != null) Plugin.CfgAntiAimPitch.Value = AntiAimModule.Pitch.ToString();
-        });
-
-        Dropdown("Yaw", new[] { "None", "Back", "Forward", "Left", "Right" }, (int)AntiAimModule.Yaw, (i) =>
-        {
-            AntiAimModule.Yaw = (AntiAimYaw)i;
-            if (Plugin.CfgAntiAimYaw != null) Plugin.CfgAntiAimYaw.Value = AntiAimModule.Yaw.ToString();
-        });
-
-        Space(8f);
-        Text(new Rect(_ix + 8f, _y, _iw - 16f, 48f),
-             "Pitch tilts the sent view angle up or down. Yaw rotates the look direction while the local camera keeps the real aim.",
-             _sLeft, ColTextDim);
-        _y += 50f;
     }
 
     private static void BindModeRow(BindTarget target)
@@ -998,8 +1515,9 @@ public static class MenuRenderer
     private static void ToggleRow(string label, ref bool value)
     {
         Rect r = Next(30f);
-        float h = Anim(Key(label, 1), Hover(r) ? 1f : 0f, 10f);
-        float a = Anim(Key(label, 2), value ? 1f : 0f, 8f);
+        int id = _rowSeq++;
+        float h = Anim(RowKey(id, 1), Hover(r) ? 1f : 0f, 10f);
+        float a = Anim(RowKey(id, 2), value ? 1f : 0f, 8f);
 
         if (h > 0.01f) DrawRect(r, new Color(1f, 1f, 1f, 0.04f * h), 6f);
         Text(new Rect(r.x + 8f, r.y, r.width - 60f, r.height), label, _sLeft, Color.Lerp(ColText, Color.white, h));
@@ -1062,32 +1580,296 @@ public static class MenuRenderer
         v = Mathf.Clamp(val, min, max);
     }
 
-    private static void ColorSliders(string label, Color current, Action<Color> apply, ConfigEntry<string> cfg)
+    private static void ColorRow(string label, Color current, ColorTarget target)
     {
-        float r = current.r * 255f;
-        float g = current.g * 255f;
-        float b = current.b * 255f;
-        float a = current.a * 255f;
+        Rect r = Next(30f);
+        Text(new Rect(r.x + 8f, r.y, r.width - 92f, r.height), label, _sLeft, ColText);
 
-        bool cr = Slider(label + " R", ref r, 0f, 255f, "F0", "", 1f);
-        bool cg = Slider(label + " G", ref g, 0f, 255f, "F0", "", 1f);
-        bool cb = Slider(label + " B", ref b, 0f, 255f, "F0", "", 1f);
-        bool ca = Slider(label + " A", ref a, 0f, 255f, "F0", "", 1f);
+        Rect sw = new Rect(r.xMax - 8f - 70f, r.y + 5f, 70f, 20f);
+        DrawRect(sw, current, 4f);
+        DrawOutline(sw, ColBlockBorder, 4f);
 
-        Color next = new Color(
-            Mathf.Clamp01(r / 255f),
-            Mathf.Clamp01(g / 255f),
-            Mathf.Clamp01(b / 255f),
-            Mathf.Clamp01(a / 255f));
-
-        if (next != current)
+        if (Click(sw))
         {
-            apply(next);
-            if (cfg != null) cfg.Value = EspModule.FormatColor(next);
+            _pickerOpen = target;
+            _pickerColor = current;
+            if (!_pickerPosSet)
+            {
+                _pickerPos = DefaultColorWindowPos();
+                _pickerPosSet = true;
+            }
+        }
+    }
+
+    private static void DrawColorPickerOverlay()
+    {
+        if (_pickerOpen == ColorTarget.None) return;
+
+        Event e = Event.current;
+        if (e == null) return;
+
+        if (!_pickerPosSet)
+        {
+            _pickerPos = DefaultColorWindowPos();
+            _pickerPosSet = true;
         }
 
-        if ((cr || cg || cb || ca) && cfg != null)
-            Plugin.ConfigFile?.Save();
+        float w = PickerWidth, h = PickerHeight;
+        _pickerPos.x = Mathf.Clamp(_pickerPos.x, 4f, Mathf.Max(4f, Screen.width - w - 4f));
+        _pickerPos.y = Mathf.Clamp(_pickerPos.y, 4f, Mathf.Max(4f, Screen.height - h - 4f));
+
+        // The popup lives in screen space, independent of the scaled menu.
+        Matrix4x4 oldMatrix = GUI.matrix;
+        float prevAlpha = _alpha;
+        bool prevInput = _inputOk;
+        GUI.matrix = Matrix4x4.identity;
+        _alpha = 1f;
+        _inputOk = true;
+
+        try
+        {
+            float x = _pickerPos.x, y = _pickerPos.y;
+            Rect win = new Rect(x, y, w, h);
+
+            for (int i = 0; i < 3; i++)
+            {
+                float gl = 3f + i * 3f;
+                DrawRect(new Rect(x - gl, y - gl + 3f, w + gl * 2f, h + gl * 2f),
+                         new Color(0f, 0f, 0f, 0.10f - i * 0.025f), Radius + gl);
+            }
+
+            DrawRect(win, ColPanelBg, Radius);
+            DrawOutline(win, ColBlockBorder, Radius);
+
+            // Title bar with squared-off bottom edge.
+            DrawRect(new Rect(x, y, w, 30f), ColTabActive, Radius);
+            DrawRect(new Rect(x, y + 20f, w, 10f), ColTabActive);
+            Text(new Rect(x + 14f, y, w - 60f, 30f),
+                 "Color — " + TargetName(_pickerOpen), _sLeft, Color.white);
+
+            Rect close = new Rect(x + w - 30f, y + 5f, 20f, 20f);
+            DrawRect(close, Hover(close) ? ColButtonHover : ColBlockBorder, 4f);
+            Text(close, "×", _sCenter, ColText);
+            if (Click(close))
+            {
+                ApplyPickerColor(_pickerColor);
+                SavePicker();
+                _pickerOpen = ColorTarget.None;
+                _pickerDragging = false;
+            }
+
+            if (e.type == EventType.MouseDown && e.button == 0 &&
+                !close.Contains(e.mousePosition) && new Rect(x, y, w, 30f).Contains(e.mousePosition))
+            {
+                _pickerDragging = true;
+                _pickerDragOffset = e.mousePosition - _pickerPos;
+                e.Use();
+            }
+            else if (e.type == EventType.MouseDrag && _pickerDragging)
+            {
+                _pickerPos = e.mousePosition - _pickerDragOffset;
+                e.Use();
+            }
+            if (_pickerDragging && e.rawType == EventType.MouseUp)
+            {
+                _pickerDragging = false;
+                if (e.type == EventType.MouseUp) e.Use();
+            }
+
+            // Live preview swatch.
+            Rect sw = new Rect(x + 14f, y + 40f, w - 28f, 30f);
+            DrawRect(sw, _pickerColor, 5f);
+            DrawOutline(sw, ColBlockBorder, 5f);
+
+            Color labelCol = _pickerColor.grayscale > 0.55f ? Color.black : Color.white;
+            Text(new Rect(sw.x + 8f, sw.y, sw.width - 16f, sw.height),
+                 "#" + ColorUtility.ToHtmlStringRGBA(_pickerColor).ToUpperInvariant(),
+                 _sCenter, labelCol);
+
+            float r = Mathf.Round(_pickerColor.r * 255f);
+            float g = Mathf.Round(_pickerColor.g * 255f);
+            float b = Mathf.Round(_pickerColor.b * 255f);
+            float a = Mathf.Round(_pickerColor.a * 255f);
+
+            float sy = y + 80f;
+            ScreenSlider(new Rect(x + 14f, sy, w - 28f, 30f), "Red", ref r, 0f, 255f); sy += 34f;
+            ScreenSlider(new Rect(x + 14f, sy, w - 28f, 30f), "Green", ref g, 0f, 255f); sy += 34f;
+            ScreenSlider(new Rect(x + 14f, sy, w - 28f, 30f), "Blue", ref b, 0f, 255f); sy += 34f;
+            ScreenSlider(new Rect(x + 14f, sy, w - 28f, 30f), "Alpha", ref a, 0f, 255f); sy += 34f;
+
+            Color next = new Color(
+                Mathf.Clamp01(r / 255f), Mathf.Clamp01(g / 255f),
+                Mathf.Clamp01(b / 255f), Mathf.Clamp01(a / 255f));
+            if (next != _pickerColor)
+            {
+                _pickerColor = next;
+                ApplyPickerColor(next);
+            }
+
+            Rect save = new Rect(x + 14f, y + h - 34f, w - 28f, 24f);
+            DrawRect(save, Hover(save) ? ColAccent : new Color(ColAccent.r, ColAccent.g, ColAccent.b, 0.55f), 6f);
+            Text(save, "Save & Close", _sCenter, Color.white);
+            if (Click(save))
+            {
+                ApplyPickerColor(_pickerColor);
+                SavePicker();
+                _pickerOpen = ColorTarget.None;
+                _pickerDragging = false;
+            }
+
+            // Swallow anything aimed at the popup so it cannot reach the menu.
+            if ((e.type == EventType.MouseDown || e.type == EventType.MouseUp ||
+                 e.type == EventType.MouseDrag) && win.Contains(e.mousePosition))
+                e.Use();
+        }
+        finally
+        {
+            GUI.matrix = oldMatrix;
+            _alpha = prevAlpha;
+            _inputOk = prevInput;
+        }
+    }
+
+    private static bool ScreenSlider(Rect row, string label, ref float v, float min, float max)
+    {
+        Event e = Event.current;
+
+        Text(new Rect(row.x, row.y, row.width - 52f, 16f), label, _sLeft, ColText);
+        Text(new Rect(row.x, row.y, row.width, 16f), Mathf.RoundToInt(v).ToString(), _sRight, ColTextDim);
+
+        Rect track = new Rect(row.x, row.y + 20f, row.width, 6f);
+        Rect hit = new Rect(row.x, row.y + 12f, row.width, 22f);
+
+        int id = GUIUtility.GetControlID(FocusType.Passive);
+        bool commit = false;
+
+        if (e.type == EventType.MouseDown && e.button == 0 && hit.Contains(e.mousePosition))
+        {
+            GUIUtility.hotControl = id;
+            SetScreenFromMouse(ref v, track, min, max);
+            e.Use();
+        }
+        else if (e.type == EventType.MouseDrag && GUIUtility.hotControl == id)
+        {
+            SetScreenFromMouse(ref v, track, min, max);
+            e.Use();
+        }
+        else if (e.rawType == EventType.MouseUp && GUIUtility.hotControl == id)
+        {
+            GUIUtility.hotControl = 0;
+            commit = true;
+            if (e.type == EventType.MouseUp) e.Use();
+        }
+
+        float t = Mathf.InverseLerp(min, max, v);
+        DrawRect(track, ColToggleTrack, 3f);
+        if (t > 0.001f) DrawRect(new Rect(track.x, track.y, track.width * t, track.height), ColAccent, 3f);
+        bool active = GUIUtility.hotControl == id || hit.Contains(e.mousePosition);
+        float ks = active ? 14f : 12f;
+        DrawRect(new Rect(track.x + track.width * t - ks / 2f, track.y + 3f - ks / 2f, ks, ks), ColToggleKnob, ks / 2f);
+
+        return commit;
+    }
+
+    private static void SetScreenFromMouse(ref float v, Rect track, float min, float max)
+    {
+        float t = Mathf.Clamp01((Event.current.mousePosition.x - track.x) / track.width);
+        v = Mathf.Clamp(Mathf.Lerp(min, max, t), min, max);
+    }
+
+    private static string TargetName(ColorTarget t)
+    {
+        switch (t)
+        {
+            case ColorTarget.Box: return "Box";
+            case ColorTarget.Fill: return "Fill";
+            case ColorTarget.Outline: return "Outline";
+            case ColorTarget.ChamsTeamVisible: return "Chams Team Visible";
+            case ColorTarget.ChamsEnemyVisible: return "Chams Enemy Visible";
+            case ColorTarget.ChamsTeamNonVisible: return "Chams Team Hidden";
+            case ColorTarget.ChamsEnemyNonVisible: return "Chams Enemy Hidden";
+            case ColorTarget.SoundEsp: return "Sound ESP";
+            default: return "Color";
+        }
+    }
+
+    private static void ApplyPickerColor(Color c)
+    {
+        switch (_pickerOpen)
+        {
+            case ColorTarget.Box:
+                EspModule.BoxColor = c;
+                if (Plugin.CfgEspBoxColor != null) Plugin.CfgEspBoxColor.Value = EspModule.FormatColor(c);
+                break;
+            case ColorTarget.Fill:
+                EspModule.BoxFill = c;
+                if (Plugin.CfgEspBoxFill != null) Plugin.CfgEspBoxFill.Value = EspModule.FormatColor(c);
+                break;
+            case ColorTarget.Outline:
+                EspModule.BoxOutline = c;
+                if (Plugin.CfgEspBoxOutline != null) Plugin.CfgEspBoxOutline.Value = EspModule.FormatColor(c);
+                break;
+            case ColorTarget.ChamsTeamVisible:
+                ChamsModule.TeamVisible = c;
+                if (Plugin.CfgChamsTeamVisible != null) Plugin.CfgChamsTeamVisible.Value = EspModule.FormatColor(c);
+                break;
+            case ColorTarget.ChamsEnemyVisible:
+                ChamsModule.EnemyVisible = c;
+                if (Plugin.CfgChamsEnemyVisible != null) Plugin.CfgChamsEnemyVisible.Value = EspModule.FormatColor(c);
+                break;
+            case ColorTarget.ChamsTeamNonVisible:
+                ChamsModule.TeamNonVisible = c;
+                if (Plugin.CfgChamsTeamNonVisible != null) Plugin.CfgChamsTeamNonVisible.Value = EspModule.FormatColor(c);
+                break;
+            case ColorTarget.ChamsEnemyNonVisible:
+                ChamsModule.EnemyNonVisible = c;
+                if (Plugin.CfgChamsEnemyNonVisible != null) Plugin.CfgChamsEnemyNonVisible.Value = EspModule.FormatColor(c);
+                break;
+            case ColorTarget.SoundEsp:
+                SoundEspModule.Color = c;
+                if (Plugin.CfgSoundEspColor != null) Plugin.CfgSoundEspColor.Value = EspModule.FormatColor(c);
+                break;
+        }
+    }
+
+    private static void SavePicker()
+    {
+        try { Plugin.ConfigFile?.Save(); } catch { }
+    }
+
+    private static Vector2 DefaultColorWindowPos()
+    {
+        Rect panel = GetPanelRect();
+        float x = panel.xMax + 12f;
+        if (x + PickerWidth > Screen.width - 8f) x = panel.x - PickerWidth - 12f;
+        if (x < 8f) x = Mathf.Max(8f, (Screen.width - PickerWidth) / 2f);
+
+        float y = Mathf.Clamp(panel.y + 40f, 8f,
+                              Mathf.Max(8f, Screen.height - PickerHeight - 8f));
+        return new Vector2(x, y);
+    }
+
+    private static Rect PickerWindowRect()
+    {
+        Vector2 p = _pickerPosSet ? _pickerPos : DefaultColorWindowPos();
+        float x = Mathf.Clamp(p.x, 4f, Mathf.Max(4f, Screen.width - PickerWidth - 4f));
+        float y = Mathf.Clamp(p.y, 4f, Mathf.Max(4f, Screen.height - PickerHeight - 4f));
+        return new Rect(x, y, PickerWidth, PickerHeight);
+    }
+
+    public static void ResetOverlays()
+    {
+        _openDropdown = -1;
+        if (_modal != ModalKind.None) CloseModal();
+
+        if (_pickerOpen != ColorTarget.None)
+        {
+            ApplyPickerColor(_pickerColor);
+            SavePicker();
+        }
+
+        _pickerOpen = ColorTarget.None;
+        _pickerDragging = false;
     }
 
     private static void Dropdown(string label, string[] options, int selected, Action<int> onSelect)
@@ -1099,11 +1881,14 @@ public static class MenuRenderer
 
         // Convert the content-local button rect to screen space. The menu is
         // scaled around the panel centre, then the scroll group offsets the
-        // content by (ContentX, HeaderH + Pad).
+        // content by (ContentLeft, ContentTop).
         Rect panel = GetPanelRect();
         float scale = _drawScale <= 0f ? 1f : _drawScale;
-        float sx = panel.center.x + (ContentX + localBtn.x - BaseWidth / 2f) * scale;
-        float sy = panel.center.y + (HeaderH + Pad + localBtn.y - BaseHeight / 2f) * scale;
+        // localBtn.y already includes the scroll offset because the content is
+        // laid out from -MenuScroll. Don't subtract it a second time, otherwise
+        // dropdowns further down the list (third person, misc) point off-screen.
+        float sx = panel.center.x + (ContentLeft + localBtn.x - BaseWidth / 2f) * scale;
+        float sy = panel.center.y + (ContentTop + localBtn.y - BaseHeight / 2f) * scale;
         Rect btnScreen = new Rect(sx, sy, localBtn.width * scale, localBtn.height * scale);
 
         int id = label.GetHashCode();

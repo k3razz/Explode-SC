@@ -66,6 +66,10 @@ public class KeybindListener : MonoBehaviour
                 return;
             }
 
+            // A config name / share code is being typed: don't trigger binds or
+            // close the menu from a keystroke.
+            if (UiState.TextInputActive) return;
+
             if (kb.insertKey.wasPressedThisFrame && !KeybindState.IsCapturing)
             {
                 KeybindState.MenuOpen = !KeybindState.MenuOpen;

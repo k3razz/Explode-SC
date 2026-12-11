@@ -26,6 +26,8 @@ public static class ThirdPersonModule
         new List<(Renderer, bool)>();
     private static readonly List<(Renderer renderer, bool enabled)> _armsRenderers =
         new List<(Renderer, bool)>();
+    private static readonly List<(Animator animator, bool enabled)> _charAnimators =
+        new List<(Animator, bool)>();
     private static GameObject _charRoot;
     private static bool _charRootActive;
     private static bool _renderersCaptured;
@@ -131,6 +133,15 @@ public static class ThirdPersonModule
             var entry = _armsRenderers[i];
             try { if (entry.renderer != null && entry.renderer.enabled) entry.renderer.enabled = false; } catch { }
         }
+
+        // The game disables the local character Animator in first person, which
+        // leaves the now-visible model stuck in its bind pose (T-pose). Keep the
+        // animator running while third person is active.
+        for (int i = 0; i < _charAnimators.Count; i++)
+        {
+            var entry = _charAnimators[i];
+            try { if (entry.animator != null && !entry.animator.enabled) entry.animator.enabled = true; } catch { }
+        }
     }
 
     private static void CaptureRenderers(Component localPlayer)
@@ -160,6 +171,17 @@ public static class ThirdPersonModule
                         if (r == null) continue;
                         _charRenderers.Add((r, r.enabled));
                         try { r.enabled = true; } catch { }
+                    }
+                }
+
+                var animators = comp.GetComponentsInChildren<Animator>(true);
+                if (animators != null)
+                {
+                    foreach (var a in animators)
+                    {
+                        if (a == null) continue;
+                        _charAnimators.Add((a, a.enabled));
+                        try { if (!a.enabled) a.enabled = true; } catch { }
                     }
                 }
             }
@@ -209,11 +231,17 @@ public static class ThirdPersonModule
             var entry = _armsRenderers[i];
             try { if (entry.renderer != null) entry.renderer.enabled = entry.enabled; } catch { }
         }
+        for (int i = 0; i < _charAnimators.Count; i++)
+        {
+            var entry = _charAnimators[i];
+            try { if (entry.animator != null) entry.animator.enabled = entry.enabled; } catch { }
+        }
 
         try { if (_charRoot != null) _charRoot.SetActive(_charRootActive); } catch { }
 
         _charRenderers.Clear();
         _armsRenderers.Clear();
+        _charAnimators.Clear();
         _charRoot = null;
         _renderersCaptured = false;
     }

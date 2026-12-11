@@ -8,6 +8,21 @@ public static class TeamFilter
     public static bool ShowCt = true;
     public static bool ShowSpectator = false;
     public static bool OnlyEnemies = false;
+
+    // Some lobbies report the two competitive teams the other way around, so a
+    // Terrorist shows up as CT (and vice versa). When this is enabled the team
+    // stored for every scanned opponent is swapped (Tr <-> Ct), which in turn
+    // flips the team/enemy colors and the Show T / Show CT filters. The local
+    // player keeps its raw team, which is what makes the swap visible.
+    public static bool FixTeams = false;
+
+    public static int Apply(int team)
+    {
+        if (!FixTeams) return team;
+        if (team == 1) return 2;
+        if (team == 2) return 1;
+        return team;
+    }
 }
 
 public enum BindTarget
@@ -110,4 +125,5 @@ public static class UiState
     public static float MenuScroll = 0f;
     public static bool MenuPositionSet = false;
     public static bool HudWatermark = true;
+    public static bool TextInputActive = false;
 }

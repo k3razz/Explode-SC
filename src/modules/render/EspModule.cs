@@ -87,6 +87,32 @@ public static class EspModule
         return $"{r},{g},{b},{a}";
     }
 
+    // Computes the screen-space box for a tracked player. Shared by the ESP
+    // renderer and the chams overlay so both line up perfectly.
+    public static bool TryGetBox(Camera cam, Tracked t, out float left, out float top,
+                                 out float width, out float height, out float dist)
+    {
+        left = top = width = height = dist = 0f;
+        if (cam == null || t == null || t.Transform == null) return false;
+
+        Vector3 hw = t.Transform.position + Vector3.up * HeadOffset;
+        Vector3 fw = t.Transform.position - Vector3.up * FootOffset;
+        Vector3 sh = cam.WorldToScreenPoint(hw);
+        Vector3 sf = cam.WorldToScreenPoint(fw);
+        if (sh.z < 0 || sf.z < 0) return false;
+
+        float x = sh.x;
+        top = Screen.height - sh.y;
+        float bottom = Screen.height - sf.y;
+        height = Mathf.Abs(bottom - top);
+        width = height * BoxWidthRatio;
+        if (width < 4f) width = 4f;
+        if (height < 8f) height = 8f;
+        left = x - width / 2f;
+        dist = Vector3.Distance(cam.transform.position, t.Transform.position);
+        return true;
+    }
+
     public static void Draw(Texture2D whiteTex, Camera cam)
     {
         if (cam == null) return;
@@ -97,21 +123,10 @@ public static class EspModule
             try
             {
                 if (t.Transform == null) continue;
-                Vector3 hw = t.Transform.position + Vector3.up * HeadOffset;
-                Vector3 fw = t.Transform.position - Vector3.up * FootOffset;
-                Vector3 sh = cam.WorldToScreenPoint(hw);
-                Vector3 sf = cam.WorldToScreenPoint(fw);
-                if (sh.z < 0 || sf.z < 0) continue;
-
-                float x = sh.x;
-                float top = Screen.height - sh.y;
-                float bottom = Screen.height - sf.y;
-                float height = Mathf.Abs(bottom - top);
-                float width = height * BoxWidthRatio;
-                if (width < 4f) width = 4f;
-                if (height < 8f) height = 8f;
-                float left = x - width / 2f;
-                float dist = Vector3.Distance(cam.transform.position, t.Transform.position);
+                if (!TryGetBox(cam, t, out float left, out float top,
+                               out float width, out float height, out float dist))
+                    continue;
+                float x = left + width / 2f;
 
                 if (BoxesEnabled)
                 {
