@@ -10,21 +10,21 @@ public static class MenuRenderer
     public const float TabWidth = 94f;
     public const float Radius = 10f;
 
-    public const float BaseWidth = 580f;
-    public const float BaseHeight = 440f;
+    public const float BaseWidth = 600f;
+    public const float BaseHeight = 450f;
     public const float MinScale = 0.25f;
     public const float MaxScale = 2f;
 
     public const float IntroDuration = 3.3f;
 
-    private const float HeaderH = 86f;
-    private const float NavH = 46f;
+    private const float HeaderH = 44f;
+    private const float NavH = 0f;
     private const float Pad = 12f;
-    private const float ContentLeft = 16f;
-    private const float ContentTop = HeaderH + 6f;
+    private const float ContentLeft = 110f;
+    private const float ContentTop = HeaderH + 8f;
     private const int SectionCount = 6;
 
-    private const string HeaderTitle = "Explode";
+    private const string HeaderTitle = "EXPLODE";
 
     // Bankroll palette, with the purple accent swapped for blue.
     public static readonly Color ColPanelBg = new Color32(0x09, 0x09, 0x09, 255);
@@ -143,7 +143,7 @@ public static class MenuRenderer
         _sBold = MakeStyle(TextAnchor.MiddleCenter, 14, FontStyle.Bold, true);
         _sIntro = MakeStyle(TextAnchor.MiddleLeft, 80, FontStyle.Bold, false);
         _sNav = MakeStyle(TextAnchor.MiddleCenter, 15, FontStyle.Bold, false);
-        _sHeader = MakeStyle(TextAnchor.MiddleCenter, 24, FontStyle.Bold, false);
+        _sHeader = MakeStyle(TextAnchor.MiddleLeft, 19, FontStyle.Bold, false);
 
         _sInput = MakeStyle(TextAnchor.MiddleLeft, 14, FontStyle.Normal, false);
         _sInput.padding = new RectOffset(8, 8, 4, 4);
@@ -479,26 +479,19 @@ public static class MenuRenderer
         DrawRect(panel, ColPanelBg, Radius);
         DrawOutline(panel, ColBlockBorder, Radius);
 
-        // Header: centered "Explode" with a watermark-style gradient underneath.
-        EnsureHeaderGradient();
-        Text(new Rect(0f, 16f, BaseWidth, 34f), HeaderTitle, _sHeader, Color.white);
-        if (_headerGradient != null)
-        {
-            GUI.color = Color.white;
-            GUI.DrawTexture(new Rect(BaseWidth * 0.16f, 58f, BaseWidth * 0.68f, 3f), _headerGradient);
-            GUI.color = Color.white;
-        }
+        // Compact title row and left navigation, following the reference layout.
+        Text(new Rect(16f, 7f, 250f, 30f), HeaderTitle, _sHeader, Color.white);
         DrawRect(new Rect(Pad, HeaderH, BaseWidth - Pad * 2f, 1f), ColLine);
 
-        // Content between the header and the bottom navigation.
+        DrawSideNav();
+
+        // Main content occupies the right side of the panel.
         float viewX = ContentLeft;
         float viewY = ContentTop;
-        float viewW = BaseWidth - ContentLeft * 2f;
-        float viewH = BaseHeight - ContentTop - NavH - 6f;
+        float viewW = BaseWidth - ContentLeft - 12f;
+        float viewH = BaseHeight - ContentTop - 12f;
         Rect view = new Rect(viewX, viewY, viewW, Mathf.Max(40f, viewH));
         DrawScrollable(view, Mathf.Clamp(UiState.MenuSection, 0, SectionCount - 1));
-
-        DrawBottomNav();
 
         DrawDropdownOverlay();
         DrawColorPickerOverlay();
@@ -524,45 +517,25 @@ public static class MenuRenderer
     private static readonly string[] NavLabels = { "Rage", "Legit", "Movement", "Visuals", "Misc", "HUD" };
     private static readonly int[] NavSections = { 3, 1, 2, 0, 5, 4 };
 
-    private static void DrawBottomNav()
+    private static void DrawSideNav()
     {
         EnsureStyles();
 
-        float baseY = BaseHeight - NavH + 8f;
-        float h = 30f;
+        Rect sidebar = new Rect(12f, ContentTop, 88f, BaseHeight - ContentTop - 12f);
+        DrawRect(sidebar, ColBlockBg, 7f);
+        DrawOutline(sidebar, ColBlockBorder, 7f);
 
-        const string sep = "|";
-        float sepW = _sNav.CalcSize(new GUIContent(sep)).x + 18f;
-
-        float[] widths = new float[NavLabels.Length];
-        float total = 0f;
-        for (int i = 0; i < NavLabels.Length; i++)
-        {
-            widths[i] = _sNav.CalcSize(new GUIContent(NavLabels[i])).x + 22f;
-            total += widths[i];
-            if (i < NavLabels.Length - 1) total += sepW;
-        }
-
-        float x = (BaseWidth - total) * 0.5f;
-        Color sepCol = new Color(0.45f, 0.46f, 0.5f, 1f);
+        float y = sidebar.y + 10f;
+        const float h = 34f;
+        const float gap = 6f;
 
         for (int i = 0; i < NavLabels.Length; i++)
         {
             int section = NavSections[i];
-            bool active = UiState.MenuSection == section;
-            Rect r = new Rect(x, baseY, widths[i], h);
-
-            float hover = Anim(7100 + i, Hover(r) ? 1f : 0f, 12f);
-            Color col = active ? ColAccent : Color.Lerp(ColTextDim, Color.white, hover);
-            Text(r, NavLabels[i], _sNav, col);
-            if (Click(r)) SetSection(section);
-
-            x += widths[i];
-            if (i < NavLabels.Length - 1)
-            {
-                Text(new Rect(x, baseY, sepW, h), sep, _sNav, sepCol);
-                x += sepW;
-            }
+            Rect item = new Rect(sidebar.x + 5f, y, sidebar.width - 10f, h);
+            if (SectionButton(item, NavLabels[i], section))
+                SetSection(section);
+            y += h + gap;
         }
     }
 
