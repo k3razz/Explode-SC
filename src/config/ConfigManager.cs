@@ -323,7 +323,16 @@ public static class ConfigManager
                 code = code.Substring(CodePrefix.Length);
 
             byte[] data = FromBase64Url(code);
-            if (data == null || data.Length < 4) return false;
+            if (data == null) return false;
+
+            // Reject truncated, oversized, or future-layout payloads before
+            // changing any live settings. This keeps imports all-or-nothing.
+            int boolBytesExpected = (BoolEntries.Length + 7) / 8;
+            int expectedLength = 2 + boolBytesExpected +
+                FloatEntries.Length * sizeof(float) +
+                ColorEntries.Length * 4 +
+                KeyEntries.Length * sizeof(ushort) + 2 + 1;
+            if (data.Length != expectedLength) return false;
 
             int checksum = data[data.Length - 1];
             int calc = 0;
@@ -334,7 +343,7 @@ public static class ConfigManager
             using (var r = new BinaryReader(ms))
             {
                 if (r.ReadByte() != (byte)'E') return false;
-                if (r.ReadByte() > CodeVersion) return false;
+                if (r.ReadByte() != CodeVersion) return false;
 
                 int boolBytes = (BoolEntries.Length + 7) / 8;
                 byte[] bits = r.ReadBytes(boolBytes);
